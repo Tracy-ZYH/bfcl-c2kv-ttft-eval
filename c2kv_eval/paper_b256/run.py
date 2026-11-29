@@ -9,7 +9,7 @@ import sys
 from importlib.metadata import distributions
 from pathlib import Path
 
-from .reference import BACKENDS, HERE, ROOT, SPLITS, groups, table
+from .reference import BACKENDS, HERE, ROOT, SPLITS, groups, reference, table
 
 PAPER_REV = "22235314e413af37125e3ef701c5abd3b901debe"
 ENGINE_REV = "4189e2f123a423f32d8463c02fcad0f47ff9aee0"
@@ -90,6 +90,7 @@ def full_scores(directory, category, ids):
 def compare(out):
     plan = json.loads((out / "selection.json").read_text())
     rows = []
+    _, historical = reference(plan["split"])
     for cell, pairs in plan["cells"].items():
         directory = out / "results/closed_loop" / ("bfcl_" + plan["split"] + "__" + cell)
         if not (directory / "complete.json").is_file():
@@ -110,8 +111,10 @@ def compare(out):
                 scores[t["task_id"]] = (int(score), t["status"])
         for task, expected in pairs:
             actual, status = scores[task]
+            reference_status = ("completed" if cell == "full" else
+                                historical[task, plan["backend"]][plan["mode"] + "_status"])
             rows.append({"task_id": task, "cell": cell, "reference": expected, "observed": actual,
-                         "status": status, "matched": actual == expected})
+                         "reference_status": reference_status, "status": status, "matched": actual == expected})
     return {"split": plan["split"], "mode": plan["mode"], "backend": plan["backend"],
             "tasks": len(rows), "correct": sum(r["observed"] for r in rows),
             "reference_correct": sum(r["reference"] for r in rows),
@@ -163,6 +166,13 @@ def run(args):
         directory = result_dir / "closed_loop" / cell["cell_id"]
         cell["command"] = runner.run_command(cfg, cell, directory, profile)
     save(result_dir / "commands.json", plan)
+    # The historical Only and Full routes do not both bind T02. Verify the same
+    # C1000 inference files for every mode with the pinned runner's manifest.
+    from benchmarks.paper import c1
+    c1.load_delivery()
+    from c1_artifact_binding import _load_identity_manifest, _verify_checkpoint
+    identity = _verify_checkpoint(args.checkpoint, *_load_identity_manifest())
+    save(args.out / "checkpoint_identity.json", identity)
     save(args.out / "selection.json", {
         "split": args.split, "mode": args.mode, "backend": args.backend, "cells": selection,
         "paper_commit": PAPER_REV, "engine_commit": ENGINE_REV, "checkpoint_repo": "Jasonning/c2kv",

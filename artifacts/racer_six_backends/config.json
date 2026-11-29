@@ -21,11 +21,11 @@
     "h2o_r25", "h2o_r25_racer",
     "snapkv_r25", "snapkv_r25_racer",
     "pyramidkv_r25", "pyramidkv_r25_racer",
-    "c2kv", "c2kv_racer"
+    "c2kv", "c2kv_racer",
+    "commitkv"
   ],
   "blocked_arms": {
-    "commitkv": "SGLang policy and persistent serving lifecycle exist, but no portable Arm/request bridge is registered.",
-    "commitkv_racer": "Depends on the missing CommitKV portable bridge. No substitute backend is permitted.",
-    "physical_backend_racer_fidelity": "Current portable recovery switches physical_eviction to repair_extract and disables the persistent session; it is diagnostic fallback, not state-preserving S_before union R."
+    "commitkv_racer": "CommitKV Only is wired, but the transactional persistent raw-KV union primitive is not yet invoked by the serving scheduler. The arm remains unregistered and fail-closed.",
+    "physical_backend_racer_recovery": "The old repair_extract/non-persistent fallback is forbidden. Persistent union primitives and CPU contracts exist, but scheduler materialization is not yet wired or GPU-verified."
   }
 }

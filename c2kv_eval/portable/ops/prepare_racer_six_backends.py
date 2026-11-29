@@ -72,6 +72,9 @@ def main() -> None:
         raise SystemExit(f"missing frozen detector: {detector}")
     commit_core = ROOT / "third_party/sglang/srt/mem_cache/commitkv.py"
     commit_serving = ROOT / "third_party/sglang/srt/mem_cache/history_kv_reference.py"
+    persistent_union = (
+        ROOT / "third_party/sglang/srt/mem_cache/persistent_history_recovery.py"
+    )
     recovery_source = (ROOT / "c2kv_eval/portable/request_recovery.py").read_text(encoding="utf-8")
     recovery_fallback = (
         'config["backend"] = "repair_extract"' in recovery_source
@@ -88,7 +91,9 @@ def main() -> None:
         "commitkv_core_present": commit_core.is_file(),
         "commitkv_serving_present": commit_serving.is_file(),
         "commitkv_portable_arm_present": "commitkv" in ARMS,
-        "physical_racer_recovery_state_preserved": not recovery_fallback,
+        "repair_extract_fallback_forbidden": not recovery_fallback,
+        "persistent_union_primitive_present": persistent_union.is_file(),
+        "physical_racer_recovery_state_preserved": False,
         "paper_21_45x_mapping_resolved": False,
         "budget_note": (
             "Current portable physical-KV controls retain 25% of completed-history "
@@ -101,7 +106,7 @@ def main() -> None:
             "snapkv": "persistent shared/globalized retained set; not independent per-head/layer Top-K",
             "pyramidkv": "layer-weighted selection globalized to a shared keep set",
             "c2kv": "8x trained gist-KV path",
-            "commitkv": "paper tensor core and serving lifecycle present; portable experiment bridge blocked"
+            "commitkv": "paper tensor core, persistent serving lifecycle, and CommitKV Only portable bridge present"
         },
         "arms": arm_audit,
         "blocked_arms": blocked,

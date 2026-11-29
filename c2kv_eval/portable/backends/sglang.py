@@ -359,6 +359,35 @@ class SglangBackend(Backend):
             "c2kv_use_gist_projection": False,
         }
 
+    @staticmethod
+    def _history_kv_event_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Classify assembled messages for server-tokenized lifecycle spans."""
+        events = []
+        for index, message in enumerate(messages):
+            role = str(message.get("role") or "user").lower()
+            if role not in {"system", "user", "assistant", "tool"}:
+                raise BackendError("commitkv_event_failed", f"unsupported event role {role!r}")
+            phase = "tool" if role == "tool" else ("act" if role == "assistant" else "others")
+            events.append({"message_index": index, "role": role, "phase": phase})
+        return events
+
+    def _commitkv_reference_hint(self, messages: List[Dict[str, Any]],
+                                 spec: Dict[str, Any]) -> Dict[str, Any]:
+        if str(spec.get("method")) != "commitkv":
+            return {}
+        target = spec.get("target_tokens")
+        if target is None:
+            raise BackendError("commitkv_config_failed", "CommitKV requires fixed target_tokens")
+        return {
+            "history_kv_reference_config": {
+                "method": "commitkv",
+                "target_tokens": int(target),
+                "commitkv": dict(spec.get("commitkv") or {}),
+            },
+            "history_kv_event_messages": self._history_kv_event_messages(messages),
+            "history_kv_backend": "reference_attention",
+        }
+
     def _apply_history_kv(self, messages: List[Dict[str, Any]],
                           history: Dict[str, Any],
                           tools: Optional[List[Dict[str, Any]]]
@@ -379,7 +408,7 @@ class SglangBackend(Backend):
             # second copy of the full prompt. Keep this request a compression
             # no-op by deliberately omitting history_kv_eviction.
             if str(spec["backend"]) == "physical_eviction" and session_id:
-                return list(messages), {
+                hint = {
                     "full_equivalent_history_tokens": 0,
                     "active_history_kv_tokens": 0,
                     "active_full_raw_tokens": 0,
@@ -392,7 +421,9 @@ class SglangBackend(Backend):
                         "enabled": True,
                         "session_id": session_id,
                     },
-                }, session_id
+                }
+                hint.update(self._commitkv_reference_hint(messages, spec))
+                return list(messages), hint, session_id
             return list(messages), None, session_id
 
         if str(spec["backend"]) == "physical_eviction":
@@ -448,6 +479,7 @@ class SglangBackend(Backend):
                 "requested_history_budget": spec.get("target_tokens"),
                 "history_kv_eviction": eviction,
             }
+            hint.update(self._commitkv_reference_hint(messages, spec))
             if session_id:
                 hint["persistent_history_session"] = {
                     "enabled": True,

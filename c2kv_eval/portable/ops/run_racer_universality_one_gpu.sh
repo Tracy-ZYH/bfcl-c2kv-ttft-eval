@@ -12,6 +12,8 @@ BFCL_DIR="${BFCL_DIR:-${ROOT}}"
 SGLANG_ROOT="${SGLANG_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)/third_party/sglang}"
 if [[ -d "${SGLANG_ROOT}/python/sglang" ]]; then
   SGLANG_PYTHONPATH="${SGLANG_ROOT}/python"
+elif [[ -d "${SGLANG_ROOT}/srt" && -f "${SGLANG_ROOT}/__init__.py" ]]; then
+  SGLANG_PYTHONPATH="$(dirname "${SGLANG_ROOT}")"
 elif [[ -d "${SGLANG_ROOT}/sglang" ]]; then
   SGLANG_PYTHONPATH="${SGLANG_ROOT}"
 else

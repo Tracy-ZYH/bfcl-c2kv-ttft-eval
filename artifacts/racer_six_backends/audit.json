@@ -18,7 +18,9 @@
   "detector_threshold": 0.5,
   "commitkv_core_present": true,
   "commitkv_serving_present": true,
-  "commitkv_portable_arm_present": false,
+  "commitkv_portable_arm_present": true,
+  "repair_extract_fallback_forbidden": true,
+  "persistent_union_primitive_present": true,
   "physical_racer_recovery_state_preserved": false,
   "paper_21_45x_mapping_resolved": false,
   "budget_note": "Current portable physical-KV controls retain 25% of completed-history tokens (nominal 4x history compression). This is not the paper's 21.45x effective-compression definition.",
@@ -28,7 +30,7 @@
     "snapkv": "persistent shared/globalized retained set; not independent per-head/layer Top-K",
     "pyramidkv": "layer-weighted selection globalized to a shared keep set",
     "c2kv": "8x trained gist-KV path",
-    "commitkv": "paper tensor core and serving lifecycle present; portable experiment bridge blocked"
+    "commitkv": "paper tensor core, persistent serving lifecycle, and CommitKV Only portable bridge present"
   },
   "arms": {
     "full": {
@@ -107,11 +109,17 @@
       "history_method": null,
       "history_retention_ratio": null,
       "persistent_session": null
+    },
+    "commitkv": {
+      "racer": false,
+      "c2kv_ratio": null,
+      "history_method": "commitkv",
+      "history_retention_ratio": null,
+      "persistent_session": true
     }
   },
   "blocked_arms": {
-    "commitkv": "SGLang policy and persistent serving lifecycle exist, but no portable Arm/request bridge is registered.",
-    "commitkv_racer": "Depends on the missing CommitKV portable bridge. No substitute backend is permitted.",
-    "physical_backend_racer_fidelity": "Current portable recovery switches physical_eviction to repair_extract and disables the persistent session; it is diagnostic fallback, not state-preserving S_before union R."
+    "commitkv_racer": "CommitKV Only is wired, but the transactional persistent raw-KV union primitive is not yet invoked by the serving scheduler. The arm remains unregistered and fail-closed.",
+    "physical_backend_racer_recovery": "The old repair_extract/non-persistent fallback is forbidden. Persistent union primitives and CPU contracts exist, but scheduler materialization is not yet wired or GPU-verified."
   }
 }

@@ -57,7 +57,7 @@ REPAIR_PLACEMENTS = ("append_keep_ledger", "append_tail", "in_place")
 # ``c2kv_eval.adapters.bfcl_history_kv_baselines.parse_args``.  The server
 # accepts the two aliases below and normalizes them the same way
 # (scheduler._build_history_kv_eviction_rounds, qwen3.generate_raw_repair_kv).
-HISTORY_KV_METHODS = ("streamingllm", "h2o", "snapkv_persistent", "pyramidkv")
+HISTORY_KV_METHODS = ("streamingllm", "h2o", "snapkv_persistent", "pyramidkv", "commitkv")
 HISTORY_KV_METHOD_ALIASES = {"snapkv": "snapkv_persistent", "pyramid": "pyramidkv"}
 # ``--runtime-history-kv-backend`` in the upstream runner.
 HISTORY_KV_BACKENDS = ("repair_extract", "physical_eviction")
@@ -82,6 +82,8 @@ HISTORY_KV_DEFAULTS: Dict[str, Any] = {
     "recovery_mode": None,         # replace | append (deduplicated)
     "recovery_window": 1,          # contiguous history docs, W2 => 2
     "recovery_start_doc": 0,
+    # CommitKV lifecycle policy settings; target_tokens is fixed separately.
+    "commitkv": None,
 }
 
 
@@ -170,6 +172,13 @@ def history_kv_spec(arm: "Arm") -> Optional[Dict[str, Any]]:
         raise ValueError(
             f"arm {arm.name!r}: history_kv persistent_session requires backend "
             "'physical_eviction' (upstream run_history_kv_baselines.sh)")
+    if method == "commitkv":
+        if backend != "physical_eviction" or not spec["persistent_session"]:
+            raise ValueError("CommitKV requires a persistent physical_eviction session")
+        if target is None or ratio is not None:
+            raise ValueError("CommitKV requires fixed target_tokens, not a retention ratio")
+        if spec.get("commitkv") is not None and not isinstance(spec["commitkv"], dict):
+            raise ValueError("CommitKV configuration must be a dict")
     return spec
 
 
@@ -801,6 +810,16 @@ for _name, (_label, _base_arm) in _RACER_BACKENDS.items():
         racer=True, history_kv=_base.history_kv,
         description=f"{_label} + frozen T02 Racer (R1=1)",
     )
+
+# CommitKV is a lifecycle-aware reference-attention backend, not a selector alias.
+ARMS["commitkv"] = Arm(
+    name="commitkv", compress_history=False,
+    history_kv={"method": "commitkv", "target_tokens": 2048,
+                "retention_ratio": None, "backend": "physical_eviction",
+                "persistent_session": True, "commitkv": {}},
+    description=("CommitKV lifecycle retirement via native CommitKVServingState "
+                 "at a fixed 2048-token budget"),
+)
 
 # Joint Tool Definition + persistent completed-History baselines.  These use
 # one native BFCL prompt, independent 25% budgets for each enabled semantic

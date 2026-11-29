@@ -21,9 +21,11 @@ def test_preflight_supported_matrix_and_manifests():
     assert len(audit["smoke_ids"]) == 10
     assert audit["commitkv_core_present"] is True
     assert audit["commitkv_serving_present"] is True
-    assert audit["commitkv_portable_arm_present"] is False
+    assert audit["commitkv_portable_arm_present"] is True
+    assert audit["repair_extract_fallback_forbidden"] is True
+    assert audit["persistent_union_primitive_present"] is True
     assert audit["physical_racer_recovery_state_preserved"] is False
     assert audit["paper_21_45x_mapping_resolved"] is False
-    assert len(audit["arms"]) == 11  # Full + five backend pairs.
+    assert len(audit["arms"]) == 12  # Full + five backend pairs + CommitKV Only.
     for name, row in audit["arms"].items():
         assert row["racer"] == name.endswith("_racer")

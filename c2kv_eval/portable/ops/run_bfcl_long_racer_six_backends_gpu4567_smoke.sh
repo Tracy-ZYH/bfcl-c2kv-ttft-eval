@@ -75,7 +75,7 @@ launch 5 "${SERVER_PORT_5:-35450}" "${PROXY_PORT_5:-41500}" \
 launch 6 "${SERVER_PORT_6:-35460}" "${PROXY_PORT_6:-41600}" \
   "snapkv_r25 snapkv_r25_racer c2kv c2kv_racer"
 launch 7 "${SERVER_PORT_7:-35470}" "${PROXY_PORT_7:-41700}" \
-  "pyramidkv_r25 pyramidkv_r25_racer" "${PYRAMID_UPSTREAM_TIMEOUT:-900}"
+  "pyramidkv_r25 pyramidkv_r25_racer commitkv" "${PYRAMID_UPSTREAM_TIMEOUT:-900}"
 
 status=0
 for pid in "${PIDS[@]}"; do
@@ -99,6 +99,7 @@ expected = {
     "snapkv_r25", "snapkv_r25_racer",
     "pyramidkv_r25", "pyramidkv_r25_racer",
     "c2kv", "c2kv_racer",
+    "commitkv",
 }
 seen = {row.get("arm") for row in rows}
 failures = []

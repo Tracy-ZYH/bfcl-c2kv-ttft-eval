@@ -285,16 +285,25 @@ def apply_history_recovery_to_arm(arm: Any, plan: RequestRecoveryPlan) -> Any:
     config = dict(getattr(arm, "history_kv", None) or {})
     if not config:
         raise ValueError("history recovery requires a history_kv arm")
-    # Racer recovery is correctness-first. Persistent physical sessions use
-    # a request-local rebuild for the selected semantic unit rather than an
-    # unsafe in-place page-table mutation.
+    # A request-local repair_extract rebuild changes the baseline retained set
+    # from S to a newly selected S' and therefore is not state preserving.
+    # Never silently downgrade a persistent physical session to that path.
     if config.get("backend") == "physical_eviction":
-        config["backend"] = "repair_extract"
-        config["persistent_session"] = False
+        if not config.get("persistent_session"):
+            raise ValueError(
+                "physical history recovery requires a persistent session"
+            )
+        if not config.get("state_preserving_recovery"):
+            raise RuntimeError(
+                "PERSISTENT_HISTORY_RECOVERY_CAPABILITY_UNAVAILABLE: "
+                "the backend did not advertise transactional raw-KV union; "
+                "repair_extract fallback is forbidden"
+            )
     config.update({
         "recovery_mode": plan.operation,
         "recovery_window": len(plan.selected_indices) or 1,
         "recovery_start_doc": int(plan.selected_index or 0),
+        "recovery_protocol": "persistent_raw_union_v1",
     })
     return replace(arm, history_kv=config)
 

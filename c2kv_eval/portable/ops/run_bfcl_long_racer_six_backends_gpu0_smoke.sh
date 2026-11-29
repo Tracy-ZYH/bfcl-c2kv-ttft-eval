@@ -11,9 +11,8 @@ RESULT_ROOT="${RESULT_ROOT:-${ROOT}/results/racer_six_backends_bfcl_long_smoke_g
 cd "${ROOT}"
 "${PY}" "${PREP}" --allow-known-blockers
 
-# CommitKV/CommitKV+RACER are intentionally absent until their portable
-# request bridge is implemented. The launcher must never substitute another
-# selector under those paper labels.
+# CommitKV Only is wired. CommitKV+RACER remains intentionally absent until
+# transactional persistent recovery is connected to the serving scheduler.
 exec env \
   GPU_ID=0 \
   SERVER_PORT="${SERVER_PORT:-34740}" \
@@ -30,5 +29,5 @@ exec env \
   BFCL_DIR="${ROOT}" \
   SGLANG_ROOT="${ROOT}/third_party" \
   HISTORY_KV_TARGET_TOKENS= \
-  ARMS_SPEC="full streamingllm_r25 streamingllm_r25_racer h2o_r25 h2o_r25_racer snapkv_r25 snapkv_r25_racer pyramidkv_r25 pyramidkv_r25_racer c2kv c2kv_racer" \
+  ARMS_SPEC="full streamingllm_r25 streamingllm_r25_racer h2o_r25 h2o_r25_racer snapkv_r25 snapkv_r25_racer pyramidkv_r25 pyramidkv_r25_racer c2kv c2kv_racer commitkv" \
   bash "${ROOT}/c2kv_eval/portable/ops/run_racer_universality_one_gpu.sh"

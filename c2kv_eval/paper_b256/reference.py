@@ -18,7 +18,10 @@ def reference(split):
     if len(ids) != 200 or len(set(ids)) != len(ids):
         raise ValueError(f"unexpected BFCL split in {path}")
     with (DATA / f"{split}.csv").open(newline="") as stream:
-        rows = {(r["task_id"], r["backend"]): r for r in csv.DictReader(stream)}
+        records = list(csv.DictReader(stream))
+    rows = {(r["task_id"], r["backend"]): r for r in records}
+    if len(rows) != len(records):
+        raise ValueError(f"duplicate task/backend reference for {split}")
     if set(rows) != {(task, backend) for task in ids for backend in BACKENDS}:
         raise ValueError(f"incomplete paper reference for {split}")
     return ids, rows

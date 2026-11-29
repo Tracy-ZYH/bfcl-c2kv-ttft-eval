@@ -2,9 +2,11 @@
 import argparse
 import json
 import os
+import sysconfig
 import shutil
 import subprocess
 import sys
+from importlib.metadata import distributions
 from pathlib import Path
 
 from .reference import BACKENDS, HERE, ROOT, SPLITS, groups, table
@@ -117,11 +119,25 @@ def compare(out):
             "harness_failures": sum(r["status"] == "harness_failure" for r in rows), "rows": rows}
 
 
-def run(args):
-    from importlib.metadata import version
+def check_bfcl():
+    # The fork carries a development egg-info in the current directory. Query
+    # the installed official worker distribution and verify the files we pass it.
+    wheels = [d for d in distributions(name="bfcl-eval", path=[sysconfig.get_path("purelib")])
+              if d.version == "2026.3.23"]
+    if len(wheels) != 1:
+        raise ValueError("the benchmark interpreter must have bfcl-eval==2026.3.23 installed")
+    files = ["eval_checker/multi_turn_eval/multi_turn_checker.py"]
+    for category in SPLITS.values():
+        files += [f"data/BFCL_v4_{category}.json", f"data/possible_answer/BFCL_v4_{category}.json"]
+    for name in files:
+        packaged = wheels[0].locate_file("bfcl_eval/" + name)
+        if packaged.read_bytes() != (ROOT / "bfcl_eval" / name).read_bytes():
+            raise ValueError(f"official BFCL file differs from this checkout: {name}")
+    return wheels[0].version
 
-    if version("bfcl-eval") != "2026.3.23":
-        raise ValueError("install this checkout into the benchmark Python (bfcl-eval==2026.3.23)")
+
+def run(args):
+    bfcl_version = check_bfcl()
     if (args.mode == "full") != (args.backend is None):
         raise ValueError("provide --backend for only/racer and omit it for full")
     if args.server_port == args.proxy_port:
@@ -153,7 +169,7 @@ def run(args):
         "checkpoint_hub_revision": MODEL_REV, "checkout_commit": git(ROOT, "rev-parse", "HEAD"),
         "gpu": subprocess.check_output(["nvidia-smi", "--query-gpu=name,uuid,driver_version,memory.total",
                                         "--format=csv,noheader"], text=True).splitlines(),
-        "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"), "bfcl": version("bfcl-eval"),
+        "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"), "bfcl": bfcl_version,
     })
     runner.execute(cfg, plan, result_dir, args.engine, ["closed_loop"], set())
     result = compare(args.out)

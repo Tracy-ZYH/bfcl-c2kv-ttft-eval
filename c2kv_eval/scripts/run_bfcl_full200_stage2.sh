@@ -4,7 +4,7 @@ set +u
 
 ROOT="${ROOT:-/home/zhuyuhan/project/gorilla/berkeley-function-call-leaderboard}"
 BFCL_PYTHON="${BFCL_PYTHON:-/home/zhuyuhan/miniconda3/envs/bfcl/bin/python}"
-SGLANG_ROOT="${SGLANG_ROOT:-/home/zhuyuhan/project/kvoffload-sglang-c2kv}"
+SGLANG_ROOT="${SGLANG_ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval/third_party/sglang}"
 C2KV_ROOT="${C2KV_ROOT:-/home/zhuyuhan/project/c2kv}"
 CATEGORY="${CATEGORY:-multi_turn_base}"
 MAX_EXAMPLES="${MAX_EXAMPLES:-200}"

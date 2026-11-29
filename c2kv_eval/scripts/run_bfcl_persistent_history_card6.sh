@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # User-operated only: this script DOES start a private NPU server when invoked.
 set -Eeuo pipefail
-ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
+ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
 EXAMPLES="${EXAMPLES:-2}"
 case "$EXAMPLES" in 2|52|200) ;; *) echo 'EXAMPLES must be 2, 52 or 200' >&2; exit 2;; esac
 RUN_ROOT="${RUN_ROOT:-/home/zhuyuhan/runs/bfcl_persistent_history_${EXAMPLES}_card6_$(date +%Y%m%d_%H%M%S)}"
@@ -24,10 +24,10 @@ PY
 fi
 env ROOT="$ROOT" BFCL_PYTHON="$BFCL_PYTHON" \
   SGLANG_PYTHON=/home/liuyancheng/envs/sgl/bin/python \
-  SGLANG_ROOT=/home/zhuyuhan/project/kvoffload-sglang-c2kv \
+  SGLANG_ROOT=/home/zhuyuhan/project/bfcl-c2kv-ttft-eval/third_party/sglang \
   MODEL_PATH=/home/zhuyuhan/project/model/checkpoints/qwen3-4b-agent-history-c2kv-toolcall-npu-v2/checkpoint-1088 \
   TOKENIZER_PATH=/home/zhuyuhan/project/model/models/Qwen3-4B-Instruct-2507 \
-  PYTHONPATH="$ROOT:/home/zhuyuhan/project/kvoffload-sglang-c2kv/python:/home/zhuyuhan/project/c2kv:/home/zhuyuhan/project/python_overlay${PYTHONPATH:+:$PYTHONPATH}" \
+  PYTHONPATH="$ROOT:/home/zhuyuhan/project/bfcl-c2kv-ttft-eval/third_party/sglang/python:/home/zhuyuhan/project/c2kv:/home/zhuyuhan/project/python_overlay${PYTHONPATH:+:$PYTHONPATH}" \
   BFCL_DATA_ROOT=/home/zhuyuhan/benchmarks/gorilla/berkeley-function-call-leaderboard/bfcl_eval/data \
   METHODS="${METHODS:-streamingllm,h2o,snapkv_persistent,pyramidkv}" \
   MAX_EXAMPLES="$EXAMPLES" IDS_PATH="$IDS_PATH" REFERENCE_DETAILS_PATH=__NONE__ \

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
+ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
 BFCL_PYTHON="${BFCL_PYTHON:-/home/liuyancheng/envs/bench/bin/python}"
 SGLANG_PYTHON="${SGLANG_PYTHON:-/home/liuyancheng/envs/sgl/bin/python}"
-SGLANG_ROOT="${SGLANG_ROOT:-/home/zhuyuhan/project/kvoffload-sglang-c2kv}"
+SGLANG_ROOT="${SGLANG_ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval/third_party/sglang}"
 C2KV_ROOT="${C2KV_ROOT:-/home/zhuyuhan/project/c2kv}"
 OUTPUT_ROOT="${OUTPUT_ROOT:-/home/zhuyuhan/runs/bfcl_full200_v5_fixedfull}"
 FULL_REFERENCE_ROOT="${FULL_REFERENCE_ROOT:-/home/zhuyuhan/runs/bfcl_full200_v2/full_reference}"

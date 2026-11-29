@@ -2,8 +2,8 @@
 set -Ee -o pipefail
 set +u
 
-ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
-SGLANG_ROOT="${SGLANG_ROOT:-/home/zhuyuhan/project/kvoffload-sglang-c2kv}"
+ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
+SGLANG_ROOT="${SGLANG_ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval/third_party/sglang}"
 BASE_MODEL_PATH="${BASE_MODEL_PATH:-/home/zhuyuhan/project/c2kv/models/Qwen3-4B-Instruct-2507}"
 C2KV_MODEL_PATH="${C2KV_MODEL_PATH:-/home/zhuyuhan/project/c2kv/outputs/qwen3_4b_agent_c2kv_60k_248/sglang_ckpt1876}"
 TOKENIZER_PATH="${TOKENIZER_PATH:-${BASE_MODEL_PATH}}"

@@ -7,7 +7,7 @@ export CUDA_DEVICE_ORDER=PCI_BUS_ID
 # login shell exports an HTTP(S) proxy.
 export NO_PROXY="127.0.0.1,localhost,${NO_PROXY:-}"
 export no_proxy="127.0.0.1,localhost,${no_proxy:-}"
-ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
+ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
 BFCL_DIR="${BFCL_DIR:-${ROOT}}"
 SGLANG_ROOT="${SGLANG_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)/third_party/sglang}"
 MODEL_PATH="${MODEL_PATH:-/home/zhuyuhan/project/c2kv/outputs/qwen3_4b_agent_c2kv_60k_248/sglang_ckpt1876}"

@@ -2,8 +2,8 @@
 set -Ee -o pipefail
 set +u
 
-ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
-SGLANG_ROOT="${SGLANG_ROOT:-/home/zhuyuhan/project/kvoffload-sglang-c2kv}"
+ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
+SGLANG_ROOT="${SGLANG_ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval/third_party/sglang}"
 CLIENT_OVERLAY="${CLIENT_OVERLAY:-/home/zhuyuhan/zh_restore/zh_client_overlay}"
 BFCL_PYTHON="${BFCL_PYTHON:-/home/liuyancheng/envs/sgl/bin/python}"
 SGLANG_PYTHON="${SGLANG_PYTHON:-/home/liuyancheng/envs/sgl/bin/python}"

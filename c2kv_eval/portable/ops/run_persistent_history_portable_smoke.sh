@@ -5,7 +5,7 @@ set -euo pipefail
 # persistent 4x history-KV arm.  The validator rejects a run that merely gets
 # a score but does not prove at least two turns reused one physical session.
 
-BFCL_ROOT="${BFCL_ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
+BFCL_ROOT="${BFCL_ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
 SGLANG_ROOT="${SGLANG_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)/third_party/sglang}"
 C2KV_ROOT="${C2KV_ROOT:-/home/zhuyuhan/project/c2kv}"
 TAU2_ROOT="${TAU2_ROOT:-/home/zhuyuhan/benchmarks/tau2}"

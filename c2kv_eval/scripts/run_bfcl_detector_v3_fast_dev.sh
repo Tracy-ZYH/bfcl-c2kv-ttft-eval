@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Ee -o pipefail
 
-ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
+ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
 FEATURES_CSV="${FEATURES_CSV:-/home/zhuyuhan/zh_restore/runs/detector_v2_regen/detector_cv/feature_benchmark/detector_features.csv}"
 RUN_ROOT="${RUN_ROOT:-/home/zhuyuhan/zh_runs/detector_v3_fast_dev_$(date +%Y%m%d_%H%M%S)}"
 

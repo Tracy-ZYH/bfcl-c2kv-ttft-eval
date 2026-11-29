@@ -1,0 +1,31 @@
+{
+  "experiment": "racer_six_backends_bfcl_long",
+  "category": "multi_turn_long_context",
+  "expected_task_count": 200,
+  "model_path": "/home/zhuyuhan/models/b_history/arm-C/seed-42/checkpoint-1000",
+  "tokenizer_path": "/home/zhuyuhan/models/b_history/arm-C/seed-42/checkpoint-1000",
+  "detector_artifact": "runtime/artifacts/c1_risk.t02_v1.json",
+  "detector_threshold": 0.5,
+  "temperature": 0.0,
+  "server_seed": 0,
+  "disable_radix_cache": true,
+  "max_running_requests": 1,
+  "c2kv_ratio": 8,
+  "portable_history_retention": 0.25,
+  "paper_effective_compression_target": 21.45,
+  "paper_budget_mapping_status": "unresolved",
+  "checkpoint_profile_status": "missing; explicit allow-unprofiled legacy turn/1024/48 recipe",
+  "supported_smoke_arms": [
+    "full",
+    "streamingllm_r25", "streamingllm_r25_racer",
+    "h2o_r25", "h2o_r25_racer",
+    "snapkv_r25", "snapkv_r25_racer",
+    "pyramidkv_r25", "pyramidkv_r25_racer",
+    "c2kv", "c2kv_racer"
+  ],
+  "blocked_arms": {
+    "commitkv": "SGLang policy and persistent serving lifecycle exist, but no portable Arm/request bridge is registered.",
+    "commitkv_racer": "Depends on the missing CommitKV portable bridge. No substitute backend is permitted.",
+    "physical_backend_racer_fidelity": "Current portable recovery switches physical_eviction to repair_extract and disables the persistent session; it is diagnostic fallback, not state-preserving S_before union R."
+  }
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
+ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
 RUNNER="${ROOT}/c2kv_eval/portable/ops/run_tau2_p6k_8baselines_4cards.sh"
 OUT_ROOT="${OUT_ROOT:-${ROOT}/results/crossdataset_racer_gpu123_$(date +%Y%m%d_%H%M%S)}"
 TAU2_ROOT="${TAU2_ROOT:-/home/zhuyuhan/project/benchmarks/tau2-bench}"

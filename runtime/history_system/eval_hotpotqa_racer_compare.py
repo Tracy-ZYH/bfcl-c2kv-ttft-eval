@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-RUNTIME = HERE / "runtime"
+RUNTIME = HERE.parent
 sys.path[:0] = [str(HERE), str(RUNTIME), str(RUNTIME / "python")]
 
 import eval_hotpotqa_retrieval as base  # noqa: E402

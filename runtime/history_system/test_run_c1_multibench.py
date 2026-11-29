@@ -14,7 +14,7 @@ import runner
 
 CHECKPOINT = Path("/home/zhuyuhan/project/model/arm-C/checkpoint-1000")
 EMBEDDING = Path("/home/liuyancheng/c2kv-evidence-sets-20260916/models/Qwen3-Embedding-0.6B")
-BFCL = Path("/home/zhuyuhan/project/bfcl-c2kv")
+BFCL = Path(__file__).resolve().parents[2]
 TAU2 = Path("/home/zhuyuhan/benchmarks/tau2")
 TOOLSANDBOX = Path("/home/zhuyuhan/benchmarks/ToolSandbox")
 
@@ -45,7 +45,7 @@ def args(tmp_path: Path, benchmark: str) -> argparse.Namespace:
         ts_user="GPT_4_o_2024_05_13",
         user_base_url=None if benchmark == "bfcl" else "http://127.0.0.1:38800",
         portable_root=BFCL,
-        sglang_root=Path("/home/zhuyuhan/project/kvoffload-sglang-c2kv-pr5-runtime"),
+        sglang_root=BFCL / "third_party/sglang",
         out=tmp_path / benchmark,
         port=38810,
         task_timeout=3600,

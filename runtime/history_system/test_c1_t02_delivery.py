@@ -13,7 +13,7 @@ from unittest import mock
 
 
 HERE = Path(__file__).resolve().parent
-for runtime_path in (HERE / "runtime" / "python", HERE / "runtime" / "benchmarks"):
+for runtime_path in (HERE.parent / "python", HERE.parent / "benchmarks"):
     if str(runtime_path) not in sys.path:
         sys.path.insert(0, str(runtime_path))
 

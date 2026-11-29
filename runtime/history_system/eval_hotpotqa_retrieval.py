@@ -22,7 +22,7 @@ from typing import Any
 
 
 HERE = Path(__file__).resolve().parent
-RUNTIME = HERE / "runtime"
+RUNTIME = HERE.parent
 sys.path[:0] = [str(RUNTIME), str(RUNTIME / "python")]
 
 from benchmarks.memory_runtime.recovery.selection import (  # noqa: E402

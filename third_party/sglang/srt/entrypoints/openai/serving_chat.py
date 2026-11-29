@@ -615,6 +615,23 @@ class OpenAIServingChat(OpenAIServingBase):
             "recovery_append_supported": not exact_output,
         }
 
+    @staticmethod
+    def _racer_draft_can_commit_canonical_ledger(
+        adapted_request: GenerateReqInput,
+    ) -> bool:
+        """Return whether a speculative draft may advance the prompt ledger.
+
+        Ordinary physical history backends only commit the canonical
+        *pre-decode* prompt. Advancing that ledger is required for the next
+        persistent delta and does not commit the draft action to benchmark
+        history. Exact-output backends (CommitKV/AgentKV) also preserve the
+        generated suffix, so their speculative draft must remain uncommitted.
+        """
+        hint = getattr(adapted_request, "c2kv_kv_memory_hint", None) or {}
+        reference_config = hint.get("history_kv_reference_config") or {}
+        method = str(reference_config.get("method") or "").lower()
+        return method not in {"agentkv", "commitkv"}
+
     def _handle_last_assistant_message(
         self,
         messages: List[Dict[str, Any]],
@@ -2465,7 +2482,10 @@ class OpenAIServingChat(OpenAIServingBase):
         if not isinstance(ret, list):
             ret = [ret]
 
-        if not request.racer_draft:
+        if (
+            not request.racer_draft
+            or self._racer_draft_can_commit_canonical_ledger(adapted_request)
+        ):
             self._commit_persistent_history_session(adapted_request, ret)
         parity_debug = getattr(adapted_request, "_parity_debug", None)
         if isinstance(parity_debug, dict) and ret:

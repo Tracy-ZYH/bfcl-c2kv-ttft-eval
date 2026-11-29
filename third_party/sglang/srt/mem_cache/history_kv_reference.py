@@ -22,6 +22,26 @@ import torch.nn.functional as F
 REFERENCE_SDPA_MAX_MASK_BYTES = 16 * 1024 * 1024
 
 
+def reference_sdpa_query_chunk(
+    q_len: int,
+    grouped_query_heads: int,
+    total_key_len: int,
+    *,
+    max_mask_bytes: int = REFERENCE_SDPA_MAX_MASK_BYTES,
+) -> int:
+    """Bound one per-KV-head boolean causal mask by ``max_mask_bytes``."""
+
+    if q_len < 1 or grouped_query_heads < 1 or total_key_len < 1:
+        raise ValueError("reference SDPA dimensions must be positive")
+    return max(
+        1,
+        min(
+            q_len,
+            max_mask_bytes // max(1, grouped_query_heads * total_key_len),
+        ),
+    )
+
+
 @dataclass
 class ReferenceLayerKV:
     """One layer's headwise history, with already-rotated keys."""
@@ -602,12 +622,14 @@ def reference_sdpa(
     # repeat_interleave copies K/V once per query head, which can exceed the
     # free memory on long AppWorld extends even with a bounded causal mask.
     total_key_len = history.key.shape[1] + normal_len
-    query_chunk = max(
-        1,
-        min(
-            q_len,
-            REFERENCE_SDPA_MAX_MASK_BYTES // max(1, q_heads * total_key_len),
-        ),
+    # The loop below handles one KV head at a time, so its mask contains only
+    # ``groups`` query heads.  Using all ``q_heads`` here underfilled the
+    # bounded mask by ``kv_heads`` and split long PyramidKV prefills into
+    # thousands of tiny SDPA calls without reducing peak memory.
+    query_chunk = reference_sdpa_query_chunk(
+        q_len,
+        groups,
+        total_key_len,
     )
     output = torch.empty_like(query)
     for kv_head in range(kv_heads):

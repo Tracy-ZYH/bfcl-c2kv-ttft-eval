@@ -9,18 +9,26 @@ export NO_PROXY="127.0.0.1,localhost,${NO_PROXY:-}"
 export no_proxy="127.0.0.1,localhost,${no_proxy:-}"
 
 ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
-C1_ROOT="${C1_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)/runtime}"
+C1_ROOT="${C1_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 SGLANG_ROOT="${SGLANG_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)/third_party/sglang}"
+if [[ -d "${SGLANG_ROOT}/python/sglang" ]]; then
+  SGLANG_PYTHONPATH="${SGLANG_ROOT}/python"
+elif [[ -f "${SGLANG_ROOT}/__init__.py" && -f "${SGLANG_ROOT}/launch_server.py" ]]; then
+  SGLANG_PYTHONPATH="$(dirname "${SGLANG_ROOT}")"
+else
+  echo "invalid SGLang source layout: ${SGLANG_ROOT}" >&2
+  exit 2
+fi
 MODEL="${MODEL:-/home/zhuyuhan/models/b_history/arm-C/seed-42/checkpoint-1000}"
 EMBED="${EMBED:-/home/zhuyuhan/lyc/models/Qwen3-Embedding-0.6B}"
 BFCL_PYTHON="${BFCL_PYTHON:-/home/zhuyuhan/miniconda3/envs/bfcl-c2kv-gpu/bin/python}"
 SGLANG_PYTHON="${SGLANG_PYTHON:-/home/zhuyuhan/miniconda3/envs/c2kv-sglang-gpu/bin/python}"
-FIXED_ARTIFACT="${FIXED_ARTIFACT:-${ROOT}/results/bcrs_stage_a_v2_final_20261110_210050/bcrs_v2_artifact.json}"
-BCRO_ARTIFACT="${BCRO_ARTIFACT:-${ROOT}/results/bcro_stage_a2_20261111_022630/seed_0/bcro_artifact.json}"
-SPLIT_CSV="${SPLIT_CSV:-${ROOT}/results/bcro_stage_a2_20261111_022630/seed_0/split.csv}"
+FIXED_ARTIFACT="${FIXED_ARTIFACT:-${ROOT}/artifacts/bcro/bcrs_v2_artifact.json}"
+BCRO_ARTIFACT="${BCRO_ARTIFACT:-${ROOT}/artifacts/bcro/bcro_artifact.seed0.json}"
+SPLIT_CSV="${SPLIT_CSV:-${ROOT}/artifacts/bcro/split.seed0.csv}"
 FROZEN_FULL_ROOT="${FROZEN_FULL_ROOT:-${ROOT}/results/bfcl_long_joint_scope_gpu6_full200_20261109_230337/runs/full}"
-POLICY="${C1_ROOT}/runtime/configs/eval_policy_bfcl_long_fixed256.json"
-CAPACITY="${C1_ROOT}/runtime/configs/eval_capacity_bfcl_long.json"
+POLICY="${POLICY:-${ROOT}/artifacts/bcro/eval_policy_bfcl_long_fixed256.json}"
+CAPACITY="${CAPACITY:-${ROOT}/artifacts/bcro/eval_capacity_bfcl_long.json}"
 GPU="${GPU:-0}"
 SERVER_PORT="${SERVER_PORT:-41170}"
 CONTROLLER_PORT="${CONTROLLER_PORT:-41210}"
@@ -28,6 +36,7 @@ TASK_TIMEOUT="${TASK_TIMEOUT:-3600}"
 RESULT_ROOT="${RESULT_ROOT:-${ROOT}/results/bcro_stage_b_full117_gpu${GPU}_$(date +%Y%m%d_%H%M%S)}"
 DATA="${ROOT}/bfcl_eval/data/BFCL_v4_multi_turn_long_context.json"
 TASK_IDS_OVERRIDE="${TASK_IDS_OVERRIDE:-}"
+ALLOW_TASK_IDS_OUTSIDE_SPLIT="${ALLOW_TASK_IDS_OUTSIDE_SPLIT:-0}"
 BCRO_EXACT_IDENTIFIER_GUARD="${BCRO_EXACT_IDENTIFIER_GUARD:-0}"
 BCRO_READONLY_REPEAT_GUARD="${BCRO_READONLY_REPEAT_GUARD:-0}"
 BCRO_READONLY_REPEAT_PREVIOUS_TURN="${BCRO_READONLY_REPEAT_PREVIOUS_TURN:-0}"
@@ -57,13 +66,15 @@ env PYTHONPATH="${ROOT}:${ROOT}/runtime/history_system:${PYTHONPATH:-}" \
 
 if [[ -n "${TASK_IDS_OVERRIDE}" ]]; then
   IFS=',' read -r -a TASKS <<< "${TASK_IDS_OVERRIDE}"
-  "${BFCL_PYTHON}" - "${DATA}" "${SPLIT_CSV}" "${TASKS[@]}" <<'PY'
+  "${BFCL_PYTHON}" - "${DATA}" "${SPLIT_CSV}" "${ALLOW_TASK_IDS_OUTSIDE_SPLIT}" "${TASKS[@]}" <<'PY'
 import csv, json, sys
 data_ids={json.loads(line)['id'] for line in open(sys.argv[1],encoding='utf-8') if line.strip()}
 test_ids={row['task_id'] for row in csv.DictReader(open(sys.argv[2],encoding='utf-8')) if row['split']=='test'}
-requested=sys.argv[3:]
+allow_outside_split=sys.argv[3] == "1"
+requested=sys.argv[4:]
 assert requested and len(requested)==len(set(requested))
-assert set(requested)<=data_ids and set(requested)<=test_ids
+assert set(requested)<=data_ids
+assert allow_outside_split or set(requested)<=test_ids
 PY
 else
   mapfile -t TASKS < <("${BFCL_PYTHON}" - "${DATA}" "${SPLIT_CSV}" <<'PY'
@@ -99,7 +110,7 @@ setsid env -u CUDA_VISIBLE_DEVICES CUDA_VISIBLE_DEVICES="${GPU}" \
   CUDA_HOME=/usr/local/cuda-13.0 CUDACXX=/usr/local/cuda-13.0/bin/nvcc \
   PATH="/usr/local/cuda-13.0/bin:${PATH}" CC=/usr/bin/gcc-12 CXX=/usr/bin/g++-12 \
   NVCC_CCBIN=/usr/bin/g++-12 CUDAHOSTCXX=/usr/bin/g++-12 MAX_JOBS=1 \
-  PYTHONPATH="${SGLANG_ROOT}/python:${PYTHONPATH:-}" \
+  PYTHONPATH="${SGLANG_PYTHONPATH}:${PYTHONPATH:-}" \
   "${SGLANG_PYTHON}" -m sglang.launch_server \
     --model-path "${MODEL}" --tokenizer-path "${MODEL}" --served-model-name c2kv-agent \
     --host 127.0.0.1 --port "${SERVER_PORT}" --dtype bfloat16 \

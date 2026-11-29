@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sequential detector-only comparison, same stable52 split and Replace W2.
 set -Eeuo pipefail
-ROOT=/home/zhuyuhan/project/bfcl-c2kv
+ROOT=/home/zhuyuhan/project/bfcl-c2kv-ttft-eval
 PAIR_ROOT="${PAIR_ROOT:-/home/zhuyuhan/zh_runs/detector_pair_stable52_card6_$(date +%Y%m%d_%H%M%S)}"
 VARIANTS="${VARIANTS:-rule,trained}"
 [[ ! -e "$PAIR_ROOT" ]] || { echo "Refusing existing output: $PAIR_ROOT" >&2; exit 2; }
@@ -18,11 +18,11 @@ for variant in "${variants[@]}"; do
     REQUEST_CANDIDATE_LOGPROBS=0 REPAIR_ARM=d_corr_replace_w2 REPAIR_WINDOW=2 \
     BFCL_PYTHON=/home/liuyancheng/envs/sgl/bin/python \
     SGLANG_PYTHON=/home/liuyancheng/envs/sgl/bin/python \
-    SGLANG_ROOT=/home/zhuyuhan/project/kvoffload-sglang-c2kv \
+    SGLANG_ROOT=/home/zhuyuhan/project/bfcl-c2kv-ttft-eval/third_party/sglang \
     FEATURES_CSV=/home/zhuyuhan/zh_restore/runs/detector_v2_regen/detector_cv/feature_benchmark/detector_features.csv \
     MEM_FRACTION_STATIC=0.45 C2KV_POOL_FRACTION=0.10 \
     SGLANG_EXTRA_ARGS=--disable-cuda-graph \
-    PYTHONPATH="$ROOT:/home/zhuyuhan/project/kvoffload-sglang-c2kv/python:/home/zhuyuhan/project/c2kv:/home/zhuyuhan/project/python_overlay" \
+    PYTHONPATH="$ROOT:/home/zhuyuhan/project/bfcl-c2kv-ttft-eval/third_party/sglang/python:/home/zhuyuhan/project/c2kv:/home/zhuyuhan/project/python_overlay" \
     bash "$ROOT/c2kv_eval/scripts/run_bfcl_combined_logistic_v2_replace_w2.sh" \
     2>&1 | tee "$PAIR_ROOT/${variant}.log"
 done

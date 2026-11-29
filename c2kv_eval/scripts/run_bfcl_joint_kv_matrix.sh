@@ -3,8 +3,8 @@
 # This script never starts or stops the model server.
 set -Eeuo pipefail
 
-ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
-SGLANG_ROOT="${SGLANG_ROOT:-/home/zhuyuhan/project/kvoffload-sglang-c2kv}"
+ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
+SGLANG_ROOT="${SGLANG_ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval/third_party/sglang}"
 C2KV_ROOT="${C2KV_ROOT:-/home/zhuyuhan/project/c2kv}"
 BFCL_DIR="${BFCL_DIR:-/home/zhuyuhan/benchmarks/gorilla/berkeley-function-call-leaderboard}"
 BFCL_PYTHON="${BFCL_PYTHON:-/home/liuyancheng/envs/bench/bin/python}"

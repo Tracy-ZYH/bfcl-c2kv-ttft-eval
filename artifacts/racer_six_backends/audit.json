@@ -1,0 +1,117 @@
+{
+  "status": "prepared_with_known_blockers",
+  "category": "multi_turn_long_context",
+  "task_count": 200,
+  "smoke_ids": [
+    "multi_turn_long_context_0",
+    "multi_turn_long_context_22",
+    "multi_turn_long_context_44",
+    "multi_turn_long_context_66",
+    "multi_turn_long_context_88",
+    "multi_turn_long_context_111",
+    "multi_turn_long_context_133",
+    "multi_turn_long_context_155",
+    "multi_turn_long_context_177",
+    "multi_turn_long_context_199"
+  ],
+  "detector": "/home/zhuyuhan/project/bfcl-c2kv-ttft-eval/runtime/artifacts/c1_risk.t02_v1.json",
+  "detector_threshold": 0.5,
+  "commitkv_core_present": true,
+  "commitkv_serving_present": true,
+  "commitkv_portable_arm_present": false,
+  "physical_racer_recovery_state_preserved": false,
+  "paper_21_45x_mapping_resolved": false,
+  "budget_note": "Current portable physical-KV controls retain 25% of completed-history tokens (nominal 4x history compression). This is not the paper's 21.45x effective-compression definition.",
+  "implementation_fidelity": {
+    "streamingllm": "persistent physical recent-suffix retention",
+    "h2o": "persistent globalized attention/recent retention; not original per-head artifact",
+    "snapkv": "persistent shared/globalized retained set; not independent per-head/layer Top-K",
+    "pyramidkv": "layer-weighted selection globalized to a shared keep set",
+    "c2kv": "8x trained gist-KV path",
+    "commitkv": "paper tensor core and serving lifecycle present; portable experiment bridge blocked"
+  },
+  "arms": {
+    "full": {
+      "racer": false,
+      "c2kv_ratio": null,
+      "history_method": null,
+      "history_retention_ratio": null,
+      "persistent_session": null
+    },
+    "streamingllm_r25": {
+      "racer": false,
+      "c2kv_ratio": null,
+      "history_method": "streamingllm",
+      "history_retention_ratio": 0.25,
+      "persistent_session": true
+    },
+    "streamingllm_r25_racer": {
+      "racer": true,
+      "c2kv_ratio": null,
+      "history_method": "streamingllm",
+      "history_retention_ratio": 0.25,
+      "persistent_session": true
+    },
+    "h2o_r25": {
+      "racer": false,
+      "c2kv_ratio": null,
+      "history_method": "h2o",
+      "history_retention_ratio": 0.25,
+      "persistent_session": true
+    },
+    "h2o_r25_racer": {
+      "racer": true,
+      "c2kv_ratio": null,
+      "history_method": "h2o",
+      "history_retention_ratio": 0.25,
+      "persistent_session": true
+    },
+    "snapkv_r25": {
+      "racer": false,
+      "c2kv_ratio": null,
+      "history_method": "snapkv_persistent",
+      "history_retention_ratio": 0.25,
+      "persistent_session": true
+    },
+    "snapkv_r25_racer": {
+      "racer": true,
+      "c2kv_ratio": null,
+      "history_method": "snapkv_persistent",
+      "history_retention_ratio": 0.25,
+      "persistent_session": true
+    },
+    "pyramidkv_r25": {
+      "racer": false,
+      "c2kv_ratio": null,
+      "history_method": "pyramidkv",
+      "history_retention_ratio": 0.25,
+      "persistent_session": true
+    },
+    "pyramidkv_r25_racer": {
+      "racer": true,
+      "c2kv_ratio": null,
+      "history_method": "pyramidkv",
+      "history_retention_ratio": 0.25,
+      "persistent_session": true
+    },
+    "c2kv": {
+      "racer": false,
+      "c2kv_ratio": 8,
+      "history_method": null,
+      "history_retention_ratio": null,
+      "persistent_session": null
+    },
+    "c2kv_racer": {
+      "racer": true,
+      "c2kv_ratio": 8,
+      "history_method": null,
+      "history_retention_ratio": null,
+      "persistent_session": null
+    }
+  },
+  "blocked_arms": {
+    "commitkv": "SGLang policy and persistent serving lifecycle exist, but no portable Arm/request bridge is registered.",
+    "commitkv_racer": "Depends on the missing CommitKV portable bridge. No substitute backend is permitted.",
+    "physical_backend_racer_fidelity": "Current portable recovery switches physical_eviction to repair_extract and disables the persistent session; it is diagnostic fallback, not state-preserving S_before union R."
+  }
+}

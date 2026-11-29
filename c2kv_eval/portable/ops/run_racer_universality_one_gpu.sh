@@ -7,9 +7,16 @@ export CUDA_DEVICE_ORDER=PCI_BUS_ID
 # login shell exports an HTTP(S) proxy.
 export NO_PROXY="127.0.0.1,localhost,${NO_PROXY:-}"
 export no_proxy="127.0.0.1,localhost,${no_proxy:-}"
-ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
+ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval}"
 BFCL_DIR="${BFCL_DIR:-${ROOT}}"
 SGLANG_ROOT="${SGLANG_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)/third_party/sglang}"
+if [[ -d "${SGLANG_ROOT}/python/sglang" ]]; then
+  SGLANG_PYTHONPATH="${SGLANG_ROOT}/python"
+elif [[ -d "${SGLANG_ROOT}/sglang" ]]; then
+  SGLANG_PYTHONPATH="${SGLANG_ROOT}"
+else
+  echo "cannot locate sglang package under ${SGLANG_ROOT}" >&2; exit 2
+fi
 MODEL_PATH="${MODEL_PATH:-/home/zhuyuhan/project/c2kv/outputs/qwen3_4b_agent_c2kv_60k_248/sglang_ckpt1876}"
 TOKENIZER_PATH="${TOKENIZER_PATH:-/home/zhuyuhan/project/c2kv/models/Qwen3-4B-Instruct-2507}"
 RESULT_ROOT="${RESULT_ROOT:-${ROOT}/results/crossbackend_racer_$(date +%Y%m%d_%H%M%S)}"
@@ -22,6 +29,8 @@ RUN_IDS="$(head -n "${CASES}" "${IDS_PATH}" | paste -sd, -)"
 # Use a run-specific proxy range so stale or concurrent portable proxies cannot collide.
 PROXY_PORT_BASE="${PROXY_PORT_BASE:-$((40000 + ($$ % 1000) * 10))}"
 STARTUP_TIMEOUT="${STARTUP_TIMEOUT:-300}"
+UPSTREAM_TIMEOUT="${UPSTREAM_TIMEOUT:-600}"
+MAX_COMPLETION_TOKENS="${MAX_COMPLETION_TOKENS:-0}"
 SGLANG_PYTHON="${SGLANG_PYTHON:-${HOME}/miniconda3/envs/c2kv-sglang-gpu/bin/python}"
 CUDA_HOME_FOR_JIT="${CUDA_HOME_FOR_JIT:-/usr/local/cuda-13.0}"
 CC_BIN="${CC_BIN:-/usr/bin/gcc-12}"
@@ -62,8 +71,10 @@ for i in "${!GPU[@]}"; do
     PATH="${CUDA_HOME_FOR_JIT}/bin:${PATH}" \
     CC="${CC_BIN}" CXX="${CXX_BIN}" NVCC_CCBIN="${NVCC_CCBIN}" CUDAHOSTCXX="${CXX_BIN}" \
     MAX_JOBS=1 CMAKE_BUILD_PARALLEL_LEVEL=1 \
-    PYTHONPATH="${SGLANG_ROOT}/python:${PYTHONPATH:-}" "${SGLANG_PYTHON}" -m sglang.launch_server \
-    --model-path "${MODEL_PATH}" --host 127.0.0.1 --port "${PORT[$i]}" \
+    PYTHONPATH="${SGLANG_PYTHONPATH}:${PYTHONPATH:-}" "${SGLANG_PYTHON}" -m sglang.launch_server \
+    --model-path "${MODEL_PATH}" --tokenizer-path "${TOKENIZER_PATH}" \
+    --served-model-name c2kv-agent --host 127.0.0.1 --port "${PORT[$i]}" \
+    --dtype bfloat16 --random-seed "${SERVER_SEED:-0}" \
     --skip-server-warmup \
     --tool-call-parser qwen25 \
     --enable-return-hidden-states \
@@ -73,6 +84,10 @@ for i in "${!GPU[@]}"; do
     --decode-attention-backend "${ATTENTION_BACKEND}" \
     --prefill-attention-backend "${ATTENTION_BACKEND}" \
     --sampling-backend "${SAMPLING_BACKEND}" \
+    --disable-radix-cache --page-size 1 --max-running-requests 1 \
+    --context-length "${CONTEXT_LENGTH:-262144}" \
+    --max-total-tokens "${MAX_TOTAL_TOKENS:-262144}" \
+    --chunked-prefill-size "${CHUNKED_PREFILL_SIZE:-4096}" \
     --disable-cuda-graph --disable-piecewise-cuda-graph \
     >"${RESULT_ROOT}/servers/${BACKEND[$i]}.log" 2>&1 & PIDS+=("$!")
   deadline=$((SECONDS + STARTUP_TIMEOUT))
@@ -85,7 +100,7 @@ for i in "${!GPU[@]}"; do
     sleep 2
   done
 done
-export PYTHONPATH="${ROOT}:${SGLANG_ROOT}/python:${PYTHONPATH:-}"
+export PYTHONPATH="${ROOT}:${SGLANG_PYTHONPATH}:${PYTHONPATH:-}"
 ARM_INDEX=0
 for i in "${!PORT[@]}"; do
   read -ra arms_for_gpu <<<"${ARMS[$i]}"
@@ -97,10 +112,13 @@ for i in "${!PORT[@]}"; do
     "${BFCL_PYTHON}" -m c2kv_eval.portable.run --benchmark bfcl --categories "${CATEGORY}" \
       --arm "$arm" --upstream "http://127.0.0.1:${PORT[$i]}" --model c2kv-agent \
       --proxy-port "${proxy_port}" \
-      --checkpoint "${MODEL_PATH}" --tokenizer "${TOKENIZER_PATH}" \
+      --tokenizer "${TOKENIZER_PATH}" \
       --bfcl-dir "${BFCL_DIR}" \
       --run-ids "${RUN_IDS}" \
-      --num-workers 1 --max-tasks "${CASES}" --max-doc-length "${MAX_DOC_LENGTH:-512}" --max-doc-num "${MAX_DOC_NUM:-12}" --out "$out" --exact-out \
+      --num-workers 1 --max-tasks "${CASES}" \
+      --upstream-timeout "${UPSTREAM_TIMEOUT}" \
+      --max-completion-tokens "${MAX_COMPLETION_TOKENS}" \
+      --allow-unprofiled --doc-packing turn --max-doc-length "${MAX_DOC_LENGTH:-1024}" --max-doc-num "${MAX_DOC_NUM:-48}" --out "$out" --exact-out \
       2>&1 | tee "${RESULT_ROOT}/runs/${arm}.launcher.log"
   done
 done

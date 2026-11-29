@@ -1469,6 +1469,25 @@ def _close_history_session(session_id: str) -> None:
     BACKEND.close_history_session(session_id)
 
 
+def _discard_history_session(conv: str, session_id: str) -> bool:
+    """Forget and close a poisoned persistent session after request timeout."""
+    with STATE.lock:
+        current = STATE.history_sessions.get(conv)
+        if current != session_id:
+            return False
+        STATE.history_sessions.pop(conv, None)
+        STATE.history_session_last_seen.pop(conv, None)
+    try:
+        _close_history_session(session_id)
+    except Exception as error:
+        print(
+            f"warning: failed to close timed-out history session "
+            f"{session_id}: {error}",
+            flush=True,
+        )
+    return True
+
+
 def _history_session_id(conv: str) -> str:
     """Streaming-session id for ``conv``, opened once on the server.
 
@@ -1600,6 +1619,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
                         and (history_ctx.get("history_text")
                              or stable_case)):
                     session_key = _digest(["bfcl-case", stable_case]) if stable_case else conv
+                    history_ctx["session_key"] = session_key
                     history_ctx["session_id"] = _history_session_id(session_key)
                 counts["history_kv"] = {
                     k: history_ctx[k] for k in
@@ -1693,6 +1713,11 @@ class ProxyHandler(BaseHTTPRequestHandler):
                             "/abort_request", {"rid": rid}, 15, retries=0)
                     except UpstreamError:
                         pass
+                    if request_history_ctx is not None:
+                        session_key = request_history_ctx.get("session_key")
+                        session_id = request_history_ctx.get("session_id")
+                        if session_key and session_id:
+                            _discard_history_session(session_key, session_id)
                 raise
 
         def call_upstream(out_messages, plan, request_arm=active_arm):

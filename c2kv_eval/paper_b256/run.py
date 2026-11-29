@@ -25,6 +25,9 @@ def save(path, value):
 
 
 def check_engine(path):
+    if (not (path / "python/sglang/launch_server.py").is_file()
+            or Path(git(path, "rev-parse", "--show-toplevel")) != path.resolve()):
+        raise ValueError(f"--engine must point to the SGLang checkout root: {path}")
     if git(path, "rev-parse", "HEAD") != ENGINE_REV or git(path, "status", "--porcelain", "--", "python"):
         raise ValueError(f"expected an unmodified SGLang python tree at {ENGINE_REV}: {path}")
 

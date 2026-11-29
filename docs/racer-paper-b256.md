@@ -4,7 +4,7 @@ The `paper-b256` profile runs the September BFCL Base and Long Context experimen
 
 ## Inspect the references on CPU
 
-From the repository root, run:
+Run the reference command from the repository root.
 
 ```sh
 python -m c2kv_eval.portable.ops.prepare_racer_six_backends --profile paper-b256
@@ -16,7 +16,7 @@ The task tables in `c2kv_eval/paper_b256/data/` contain the official task ID, pa
 
 Use the frozen Linux benchmark and SGLang environments (Python 3.12). The benchmark interpreter runs the historical controller and official `bfcl-eval==2026.3.23` worker. The SGLang interpreter needs the dependencies and compiled kernels for the paper engine. The archived `racer_envs_v2.tar.zst` contains the environments. Set `BENCH_PY` and `SERVER_PY` to their respective `bin/python`. Run commands from the repository root without installing the fork over the official worker.
 
-The runner and engine are pinned Git trees. With access to the source repositories:
+The runner and engine are pinned Git trees. Use these commands when you have access to the source repositories.
 
 ```sh
 git submodule update --init -- third_party/racer-paper
@@ -24,7 +24,7 @@ git clone https://github.com/setsuna113/kvoffload-sglang-c2kv.git sglang-paper
 git -C sglang-paper checkout --detach 4189e2f123a423f32d8463c02fcad0f47ff9aee0
 ```
 
-The offline source kit contains both revisions. From the repository root, set `KIT` to the directory containing the two source archives:
+The offline source kit contains both revisions. From the repository root, set `KIT` to the absolute path of the directory containing the two source archives.
 
 ```sh
 mkdir -p "$KIT/sources"
@@ -46,9 +46,9 @@ export EMBEDDING=/path/to/Qwen3-Embedding-0.6B
 
 ## Run a task or a split
 
-The following command runs the original CommitKV + RACER controller. CommitKV and PyramidKV use reference attention. The other physical KV backends use resident session state. For five KV backends the original +RACER cell enables protection. C²KV uses its original S0 configuration. The controller can regenerate an action and carry its committed session state into the next decision.
+The following Bash command runs the original CommitKV + RACER controller. CommitKV and PyramidKV use reference attention. The other physical KV backends use resident session state. For five KV backends the original +RACER cell enables protection. C²KV uses its original S0 configuration. The controller can regenerate an action and carry its committed session state into the next decision.
 
-```sh
+```bash
 common=(--engine "$PWD/sglang-paper" --checkpoint "$CHECKPOINT"
         --embedding-model "$EMBEDDING" --server-python "$SERVER_PY")
 "$BENCH_PY" -m c2kv_eval.paper_b256.run run "${common[@]}" \
@@ -58,17 +58,17 @@ common=(--engine "$PWD/sglang-paper" --checkpoint "$CHECKPOINT"
 
 Use a new output directory per invocation. Repeat `--task` to select multiple official IDs. Omitting it selects all 200 tasks. The same CLI accepts `--split base`, `--mode only`, and the six registered backends. For Full, use `--mode full` and omit `--backend`. A local runner checkout can be supplied with `--paper-source`. Use distinct `--server-port` and `--proxy-port` for concurrent invocations on separate GPUs.
 
-```sh
+```bash
 "$BENCH_PY" -m c2kv_eval.paper_b256.run run "${common[@]}" \
     --split base --mode full --out runs/base-full
 python -m c2kv_eval.paper_b256.run compare runs/lc-commitkv-smoke
 ```
 
-Each run verifies the C1000 checkpoint against the pinned inference-file manifest in `checkpoint_identity.json` and records the selected physical cell per task, expected scores, software revisions and GPU in `selection.json`. The pinned runner writes the commands, per-task official receipts and native decision telemetry under `results/`. `comparison.json` joins observed and historical scores by official ID and reports task matches and harness failures. The historical LC PyramidKV +RACER row for task 144 contains a harness failure scored zero. An interrupted run retains its evidence; use a fresh output directory for another attempt.
+Each run verifies the C1000 checkpoint against the pinned inference-file manifest in `checkpoint_identity.json` and records the selected physical cell per task, expected scores, software revisions and GPU in `selection.json`. The pinned runner writes the commands, per-task official receipts and native decision telemetry under `results/`. `comparison.json` joins observed and historical scores by official ID and reports task matches and harness failures. The historical LC PyramidKV +RACER row for task 144 contains a harness failure scored zero. An interrupted run retains its evidence. Use a fresh output directory for another attempt.
 
 ## Reference provenance
 
-The references come from the frozen paper at `2e2cebd5227e863a1b58ae21a421ce3e41898a03`. The importer selects every `runtime_version=v4` Base/LC pair in `backend_recovery_20260925.json`, takes Full scores from `experiments_20260921.json:closed_loop_full_split`, and reads `history_header_compression_20260925.json`. To regenerate the shipped data from an authorized copy:
+The references come from the frozen paper at `2e2cebd5227e863a1b58ae21a421ce3e41898a03`. The importer selects every `runtime_version=v4` Base/LC pair in `backend_recovery_20260925.json`, takes Full scores from `experiments_20260921.json:closed_loop_full_split`, and reads `history_header_compression_20260925.json`. The following commands regenerate and compare the shipped files from a local copy.
 
 ```sh
 python -m c2kv_eval.paper_b256.import_reference /path/to/paper/data --out /tmp/paper-b256-data

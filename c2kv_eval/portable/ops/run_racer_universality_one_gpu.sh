@@ -10,6 +10,13 @@ export no_proxy="127.0.0.1,localhost,${no_proxy:-}"
 ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv}"
 BFCL_DIR="${BFCL_DIR:-${ROOT}}"
 SGLANG_ROOT="${SGLANG_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)/third_party/sglang}"
+if [[ -d "${SGLANG_ROOT}/sglang/srt" ]]; then
+  SGLANG_PYTHONPATH="${SGLANG_ROOT}"
+elif [[ -d "${SGLANG_ROOT}/srt" ]]; then
+  SGLANG_PYTHONPATH="$(dirname "${SGLANG_ROOT}")"
+else
+  SGLANG_PYTHONPATH="${SGLANG_ROOT}/python"
+fi
 MODEL_PATH="${MODEL_PATH:-/home/zhuyuhan/project/c2kv/outputs/qwen3_4b_agent_c2kv_60k_248/sglang_ckpt1876}"
 TOKENIZER_PATH="${TOKENIZER_PATH:-/home/zhuyuhan/project/c2kv/models/Qwen3-4B-Instruct-2507}"
 RESULT_ROOT="${RESULT_ROOT:-${ROOT}/results/crossbackend_racer_$(date +%Y%m%d_%H%M%S)}"
@@ -62,7 +69,7 @@ for i in "${!GPU[@]}"; do
     PATH="${CUDA_HOME_FOR_JIT}/bin:${PATH}" \
     CC="${CC_BIN}" CXX="${CXX_BIN}" NVCC_CCBIN="${NVCC_CCBIN}" CUDAHOSTCXX="${CXX_BIN}" \
     MAX_JOBS=1 CMAKE_BUILD_PARALLEL_LEVEL=1 \
-    PYTHONPATH="${SGLANG_ROOT}/python:${PYTHONPATH:-}" "${SGLANG_PYTHON}" -m sglang.launch_server \
+    PYTHONPATH="${SGLANG_PYTHONPATH}:${PYTHONPATH:-}" "${SGLANG_PYTHON}" -m sglang.launch_server \
     --model-path "${MODEL_PATH}" --host 127.0.0.1 --port "${PORT[$i]}" \
     --skip-server-warmup \
     --tool-call-parser qwen25 \
@@ -85,7 +92,7 @@ for i in "${!GPU[@]}"; do
     sleep 2
   done
 done
-export PYTHONPATH="${ROOT}:${SGLANG_ROOT}/python:${PYTHONPATH:-}"
+export PYTHONPATH="${ROOT}:${SGLANG_PYTHONPATH}:${PYTHONPATH:-}"
 ARM_INDEX=0
 for i in "${!PORT[@]}"; do
   read -ra arms_for_gpu <<<"${ARMS[$i]}"
@@ -94,13 +101,18 @@ for i in "${!PORT[@]}"; do
     proxy_port=$((PROXY_PORT_BASE + ARM_INDEX))
     ARM_INDEX=$((ARM_INDEX + 1))
     echo "running ${arm} via proxy port ${proxy_port}"
+    profile_args=()
+    if [[ "${ALLOW_UNPROFILED:-0}" == "1" ]]; then
+      profile_args+=(--allow-unprofiled --doc-packing "${DOC_PACKING:-turn}" \
+        --max-doc-length "${MAX_DOC_LENGTH:-1024}" --max-doc-num "${MAX_DOC_NUM:-48}")
+    fi
     "${BFCL_PYTHON}" -m c2kv_eval.portable.run --benchmark bfcl --categories "${CATEGORY}" \
       --arm "$arm" --upstream "http://127.0.0.1:${PORT[$i]}" --model c2kv-agent \
       --proxy-port "${proxy_port}" \
       --checkpoint "${MODEL_PATH}" --tokenizer "${TOKENIZER_PATH}" \
       --bfcl-dir "${BFCL_DIR}" \
       --run-ids "${RUN_IDS}" \
-      --num-workers 1 --max-tasks "${CASES}" --max-doc-length "${MAX_DOC_LENGTH:-512}" --max-doc-num "${MAX_DOC_NUM:-12}" --out "$out" --exact-out \
+      --num-workers 1 --max-tasks "${CASES}" "${profile_args[@]}" --out "$out" --exact-out \
       2>&1 | tee "${RESULT_ROOT}/runs/${arm}.launcher.log"
   done
 done

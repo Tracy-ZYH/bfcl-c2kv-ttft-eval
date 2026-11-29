@@ -946,8 +946,9 @@ def _history_kv_context(out_messages: List[Dict[str, Any]],
             continue
         history_indices.append(index)
         indexed.append((index, item))
-    docs = _turn_docs(indexed)
-    doc_texts = [doc["content"] for doc in docs if doc["content"]]
+    docs = [doc for doc in _turn_docs(indexed) if doc["content"]]
+    doc_texts = [doc["content"] for doc in docs]
+    doc_source_indices = [list(doc["source_indices"]) for doc in docs]
     history_text = "\n\n".join(doc_texts)
     history_start = history_indices[0] if history_indices else cutoff
     if history_indices and history_indices != list(range(history_start, cutoff)):
@@ -957,6 +958,8 @@ def _history_kv_context(out_messages: List[Dict[str, Any]],
     recovery_indices = None
     recovery_char_range = None
     recovery_docs: List[int] = []
+    recovery_start_message_count = None
+    recovery_end_message_count = None
     if spec.get("recovery_mode") and doc_texts:
         start_doc = min(int(spec.get("recovery_start_doc") or 0), len(doc_texts) - 1)
         end_doc = min(len(doc_texts), start_doc + int(spec["recovery_window"]))
@@ -966,8 +969,25 @@ def _history_kv_context(out_messages: List[Dict[str, Any]],
         if end_doc == len(doc_texts):
             char_end -= 2
         recovery_char_range = [char_start, char_end]
+        selected_sources = [
+            index
+            for doc_index in recovery_docs
+            for index in doc_source_indices[doc_index]
+        ]
+        if not selected_sources or selected_sources != list(
+            range(selected_sources[0], selected_sources[-1] + 1)
+        ):
+            raise ValueError(
+                "state-preserving history recovery requires one contiguous "
+                f"source-message span, got {selected_sources}"
+            )
+        recovery_start_message_count = selected_sources[0]
+        recovery_end_message_count = selected_sources[-1] + 1
         spec = dict(spec)
         spec["recovery_char_range"] = recovery_char_range
+        spec["recovery_start_message_count"] = recovery_start_message_count
+        spec["recovery_end_message_count"] = recovery_end_message_count
+        spec["recovery_doc_indices"] = list(recovery_docs)
     return {
         "spec": spec,
         "joint_scope_mode": any(
@@ -985,7 +1005,10 @@ def _history_kv_context(out_messages: List[Dict[str, Any]],
         "n_history_messages": len(history_indices),
         "n_history_docs": len(docs),
         "history_docs": doc_texts,
+        "history_doc_source_indices": doc_source_indices,
         "recovery_doc_indices": recovery_docs,
+        "recovery_start_message_count": recovery_start_message_count,
+        "recovery_end_message_count": recovery_end_message_count,
         "recovery_relative_indices": recovery_indices,
         "recovery_char_range": recovery_char_range,
     }

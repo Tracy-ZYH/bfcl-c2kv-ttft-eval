@@ -55,7 +55,7 @@ def run(args):
 
     rows = selection(args.backend, args.mode, args.task)
     worker_version = check_bfcl()
-    check_engine(args.engine)
+    engine_revision = check_engine(args.engine)
     uuid = str(torch.cuda.get_device_properties(0).uuid)
     gpu_id = uuid if uuid.startswith("GPU-") else "GPU-" + uuid
     gpu = subprocess.check_output([
@@ -69,6 +69,7 @@ def run(args):
         "profile": "rebuttal-a100", "backend": args.backend, "mode": args.mode,
         "tasks": [r["task_id"] for r in rows], "paper_commit": PAPER_REV,
         "engine_commit": ENGINE_REV, "checkpoint_revision": MODEL_REV, "bfcl": worker_version,
+        "paper_source_commit": git(args.paper_source, "rev-parse", "HEAD"), "engine_source_commit": engine_revision,
         "checkout_commit": git(ROOT, "rev-parse", "HEAD"), "gpu": gpu,
     })
     for source, subset in plans(rows).items():

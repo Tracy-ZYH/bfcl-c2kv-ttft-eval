@@ -13,6 +13,8 @@ from .reference import BACKENDS, HERE, ROOT, SPLITS, groups, reference, table
 
 PAPER_REV = "22235314e413af37125e3ef701c5abd3b901debe"
 ENGINE_REV = "4189e2f123a423f32d8463c02fcad0f47ff9aee0"
+PAPER_EXPORT_REV = "39790d5cb8024ae9e14a892212e4d294e6c5898a"
+ENGINE_EXPORT_REV = "56897a3b0aa084e9d59529de2ecb0b1ebb0ee6b0"
 MODEL_REV = "dbb47d4d3c994c5c7ca17ab37f728ed83f2428ad"
 
 
@@ -28,17 +30,20 @@ def check_engine(path):
     if (not (path / "python/sglang/launch_server.py").is_file()
             or Path(git(path, "rev-parse", "--show-toplevel")) != path.resolve()):
         raise ValueError(f"--engine must point to the SGLang checkout root: {path}")
-    if git(path, "rev-parse", "HEAD") != ENGINE_REV or git(path, "status", "--porcelain", "--", "python"):
+    revision = git(path, "rev-parse", "HEAD")
+    if revision not in (ENGINE_REV, ENGINE_EXPORT_REV) or git(path, "status", "--porcelain", "--", "python"):
         raise ValueError(f"expected an unmodified SGLang python tree at {ENGINE_REV}: {path}")
+    return revision
 
 
 def stage_runtime(source, destination, patches=None):
-    if git(source, "rev-parse", "HEAD") != PAPER_REV:
+    revision = git(source, "rev-parse", "HEAD")
+    if revision not in (PAPER_REV, PAPER_EXPORT_REV):
         raise ValueError(f"expected paper runner {PAPER_REV}: {source}")
     # A private worktree per invocation keeps source checkouts and concurrent runs independent.
     git(destination.parent, "init", "--quiet", destination)
     git(destination, "-c", "protocol.file.allow=always", "fetch", "--quiet", "--depth=1",
-        source.resolve().as_uri(), PAPER_REV)
+        source.resolve().as_uri(), revision)
     git(destination, "checkout", "--quiet", "--detach", "FETCH_HEAD")
     for patch in [HERE / "runtime.patch"] if patches is None else patches:
         git(destination, "apply", patch)
@@ -149,7 +154,7 @@ def run(args):
         raise ValueError("provide --backend for only/racer and omit it for full")
     if args.server_port == args.proxy_port:
         raise ValueError("server and proxy ports must be different")
-    check_engine(args.engine)
+    engine_revision = check_engine(args.engine)
     selection = groups(args.split, args.backend, args.mode, args.task)
     args.out.mkdir(parents=True, exist_ok=False)
     runtime = args.out / "paper-runtime"
@@ -180,6 +185,7 @@ def run(args):
     save(args.out / "selection.json", {
         "split": args.split, "mode": args.mode, "backend": args.backend, "cells": selection,
         "paper_commit": PAPER_REV, "engine_commit": ENGINE_REV, "checkpoint_repo": "Jasonning/c2kv",
+        "paper_source_commit": git(runtime, "rev-parse", "HEAD"), "engine_source_commit": engine_revision,
         "checkpoint_hub_revision": MODEL_REV, "checkout_commit": git(ROOT, "rev-parse", "HEAD"),
         "gpu": subprocess.check_output(["nvidia-smi", "--query-gpu=name,uuid,driver_version,memory.total",
                                         "--format=csv,noheader"], text=True).splitlines(),

@@ -32,7 +32,7 @@ def check_engine(path):
         raise ValueError(f"expected an unmodified SGLang python tree at {ENGINE_REV}: {path}")
 
 
-def stage_runtime(source, destination):
+def stage_runtime(source, destination, patches=None):
     if git(source, "rev-parse", "HEAD") != PAPER_REV:
         raise ValueError(f"expected paper runner {PAPER_REV}: {source}")
     # A private worktree per invocation keeps source checkouts and concurrent runs independent.
@@ -40,7 +40,8 @@ def stage_runtime(source, destination):
     git(destination, "-c", "protocol.file.allow=always", "fetch", "--quiet", "--depth=1",
         source.resolve().as_uri(), PAPER_REV)
     git(destination, "checkout", "--quiet", "--detach", "FETCH_HEAD")
-    git(destination, "apply", HERE / "runtime.patch")
+    for patch in [HERE / "runtime.patch"] if patches is None else patches:
+        git(destination, "apply", patch)
     detector = ROOT / "runtime/artifacts/c1_risk.t02_v1.json"
     staged = destination / "experiments/history_system/artifacts/c1_risk.t02_v1.json"
     if detector.read_bytes() != staged.read_bytes():

@@ -14,7 +14,7 @@ SPLITS = {"base": "multi_turn_base", "long_context": "multi_turn_long_context"}
 def reference(split):
     category = SPLITS[split]
     path = ROOT / "bfcl_eval/data" / f"BFCL_v4_{category}.json"
-    ids = [json.loads(line)["id"] for line in path.read_text().splitlines() if line.strip()]
+    ids = [json.loads(line)["id"] for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if len(ids) != 200 or len(set(ids)) != len(ids):
         raise ValueError(f"unexpected BFCL split in {path}")
     with (DATA / f"{split}.csv").open(newline="") as stream:

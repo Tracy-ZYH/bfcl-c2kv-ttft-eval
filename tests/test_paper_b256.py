@@ -44,3 +44,23 @@ def test_full_uses_the_official_error_rows(tmp_path: Path):
     }
     with pytest.raises(ValueError, match="coverage mismatch"):
         full_scores(tmp_path, "multi_turn_base", [tasks[0]])
+
+
+def test_november_comparison_reads_fresh_official_scores(tmp_path):
+    from c2kv_eval.paper_b256.rebuttal import compare, selection
+
+    row, = selection("commitkv", "racer", ["multi_turn_long_context_0"])
+    out = tmp_path / "run"
+    result_dir = out / row["runtime"] / "generated" / ("bfcl_long_context__" + row["cell"]) / "c000/native"
+    result_dir.mkdir(parents=True)
+    (out / "selection.json").write_text(json.dumps({
+        "profile": "rebuttal-a100", "backend": row["backend"], "mode": row["mode"], "tasks": [row["task_id"]],
+    }))
+    (result_dir / "result.json").write_text(json.dumps({"status": "completed", "tasks": [{
+        "task_id": row["task_id"], "status": "completed", "unified_metrics": {"official_score": 1 - int(row["score"])},
+    }]}))
+    assert compare([out], complete=False)["totals"]["racer"]["mismatches"] == 1
+    with pytest.raises(ValueError, match="incomplete supplement"):
+        compare([out], complete=True)
+    with pytest.raises(ValueError, match="duplicated"):
+        compare([out, out], complete=False)

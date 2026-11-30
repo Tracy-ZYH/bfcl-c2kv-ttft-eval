@@ -76,3 +76,28 @@ diff -ru c2kv_eval/paper_b256/data /tmp/paper-b256-data
 ```
 
 Harness `22235314e413af37125e3ef701c5abd3b901debe` is the archived submission worktree. The small local patch passes official task IDs through both launch paths and permits the Hugging Face checkpoint to omit its downloader receipt. The accuracy engine is `4189e2f`. The November grid, drift controls and concurrent serving sweep use separate deployments.
+
+## Reproduce the November A100 BFCL supplement
+
+The November supplement reports the compression-only arm (A) and full RACER (D) on the shared BFCL Long Context cohort. The task list, arm, runtime revision and official reference score are in `c2kv_eval/paper_b256/data/rebuttal-a100.csv`. The September paper profile remains available above. Inspect the November reference on CPU with
+
+```sh
+python -m c2kv_eval.portable.ops.prepare_racer_six_backends --profile rebuttal-a100
+```
+
+The reference comes from `racer_raw_no_recovery.zip` (`no_recovery/task_scores.csv`, arms A and D). Per-task statuses, execution cells and runtime revisions come from the matching `results/lc_<backend>/*.tar.gz` shards at `native/result.json` and `native/profile.json`. The historical controller revision varies within H2O and C²KV. The early and v6 runtime patches restore the BFCL files used in each shard. The grid uses the November `paper_batch.py` launcher and the same engine, checkpoint, official worker and embedding model specified above. Its original Colab GPU was an A100-SXM4-40GB. On other A100 variants the per-task comparison measures any score changes.
+
+For one GPU, run the following from the repository root with the CUDA environment above. Each invocation needs a fresh output directory. Distinct server and proxy port ranges are required for concurrent jobs on one host.
+
+```bash
+for backend in commitkv streamingllm h2o snapkv pyramidkv c2kv; do
+    for mode in only racer; do
+        "$BENCH_PY" -m c2kv_eval.paper_b256.rebuttal run "${common[@]}" \
+            --backend "$backend" --mode "$mode" --out "runs/november/$backend-$mode" || exit 1
+    done
+done
+python -m c2kv_eval.paper_b256.rebuttal compare runs/november/* \
+    --out runs/november-comparison.json
+```
+
+Repeat `--task` to run a subset. The generator receives task IDs and physical cells. After generation, the comparison reads the official score from each new `native/result.json`. The full comparison requires unique coverage of both arms on the complete supplement cohort and exits nonzero on any individual score mismatch. Its output includes reference and observed status and score for every task. The original driver's chunk archives and native receipts stay under each run directory.

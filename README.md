@@ -1,6 +1,6 @@
 # Berkeley Function Calling Leaderboard (BFCL)
 
-For the original RACER BFCL Base and Long Context experiments, see the [fixed-budget reproduction guide](docs/racer-paper-b256.md).
+For the September RACER BFCL experiments and the November A100 supplement, see the [BFCL reproduction guide](docs/racer-paper-b256.md).
 
 ## Table of Contents
 

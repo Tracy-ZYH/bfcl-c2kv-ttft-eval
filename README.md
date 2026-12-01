@@ -1,5 +1,7 @@
 # Berkeley Function Calling Leaderboard (BFCL)
 
+For the September RACER BFCL experiments and the November A100 supplement, see the [BFCL reproduction guide](docs/racer-paper-b256.md).
+
 ## Table of Contents
 
 - [Berkeley Function Calling Leaderboard (BFCL)](#berkeley-function-calling-leaderboard-bfcl)

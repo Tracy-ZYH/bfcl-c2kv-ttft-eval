@@ -1,0 +1,26 @@
+{
+  "history_budget_tokens": 256,
+  "definition": "Mean uncompressed history token count on recorded Full-run actor inputs divided by the history budget. Includes measured zero-history inputs; excludes system instructions, tool definitions, and live input.",
+  "benchmarks": {
+    "bfcl_base": {
+      "source_cell": "m1/results/closed_loop/bfcl_base__full",
+      "source_field": "existing_measurement.memory.history_full_kv_tokens.mean",
+      "mean_history_tokens": 570.1660305343512,
+      "measured_requests": 2096,
+      "coverage": {
+        "measured": 2096,
+        "requests": 2096
+      }
+    },
+    "bfcl_long_context": {
+      "source_cell": "m1/results/closed_loop/bfcl_long_context__full",
+      "source_field": "existing_measurement.memory.history_full_kv_tokens.mean",
+      "mean_history_tokens": 5490.952132701422,
+      "measured_requests": 2110,
+      "coverage": {
+        "measured": 2110,
+        "requests": 2113
+      }
+    }
+  }
+}

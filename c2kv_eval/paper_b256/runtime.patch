@@ -1,0 +1,36 @@
+--- a/benchmarks/paper/runner.py
++++ b/benchmarks/paper/runner.py
+@@ -557,6 +557,8 @@
+                "--upstream", f"http://127.0.0.1:{config['server_port']}",
+                "--proxy-port", str(config["proxy_port"]),
+                "--out", str(directory), "--num-workers", "1"]
++        if cell.get("bfcl_task_ids"):
++            cmd += ["--task-ids", ",".join(cell["bfcl_task_ids"])]
+         if "history_budget_tokens" in cell and not is_racer_arm(cell["arm"]):
+             cmd += NativeHistoryBudget(cell["history_budget_tokens"]).cli_args()
+         if cell.get("tool_memory"):
+@@ -595,8 +597,9 @@
+             cmd += ["--tool-budget-tokens", str(cell["tool_budget_tokens"])]
+     if cell["adapter"] == "bfcl":
+         cmd += ["--categories", cell["category"]]
+-        if is_subset(cell):
+-            cmd += ["--run-ids", ",".join(cell["task_ids"])]
++        ids = cell.get("bfcl_task_ids") or cell.get("task_ids")
++        if ids:
++            cmd += ["--run-ids", ",".join(ids)]
+     elif cell["adapter"] == "tau2":
+         from .tau2 import adapter_args
+         cmd += adapter_args(config)
+--- a/experiments/history_system/c1_artifact_binding.py
++++ b/experiments/history_system/c1_artifact_binding.py
+@@ -114,6 +114,10 @@
+     verified: dict[str, dict[str, Any]] = {}
+     for relative, expected in sorted(manifest["files"].items()):
+         path = checkpoint / relative
++        if not path.exists() and relative == "model.safetensors.reconstructing.json":
++            # Hub downloads omit this downloader receipt; verify every inference file below.
++            verified[relative] = {"absent": True, "reason": "optional download receipt"}
++            continue
+         if not path.is_file():
+             raise ValueError(f"C1000 checkpoint is missing required file: {relative}")
+         actual_size = path.stat().st_size

@@ -33,5 +33,7 @@ bfcl_eval.egg-info/
 
 /results/
 /runs/
+/third_party/racer-paper/
+/sglang-paper/
 .env
 .env.*

@@ -1,0 +1,239 @@
+--- a/experiments/history_system/runtime/benchmarks/memory_runtime/candidate_algorithms/controller.py
++++ b/experiments/history_system/runtime/benchmarks/memory_runtime/candidate_algorithms/controller.py
+@@ -3,7 +3,9 @@
+ 
+ import copy
+ import hashlib
++import json
+ import math
++import os
+ 
+ from . import VARIANTS, VERSION
+ from .progress import review_request, review_messages
+@@ -12,9 +14,59 @@
+ from ..recovery.config import E1_RECOVERY_VERSION
+ from ..recovery.orchestrator import EventNativeRecoveryController
+ from ..recovery.gate import canonical
+-from ..recovery.set_models import C1RiskArtifact
++from ..recovery.set_models import C1RiskArtifact, _draft_nll_features
+ from ..recovery.set_protocol import context_from_prepared
+ from ..recovery.source import select_source_event, source_event_receipt
++
++# Rebuttal controls (opt-in, env RACER_GATE_CONTROL as JSON). Unset keeps the
++# T02 gate and lexical source order unchanged. Fields:
++#   gate:   detector | random | nll | always
++#   rate:   trigger probability for gate=random
++#   nll_threshold: trigger when draft mean NLL exceeds it, for gate=nll
++#   source: ranked (lexical order) | random (seeded uniform order over the
++#           same eligible complete unseen events, without requiring overlap)
++#   seed:   integer salt for the per-decision random draws
++GATE_CONTROL_ENV = "RACER_GATE_CONTROL"
++
++
++def load_gate_control():
++    raw = os.environ.get(GATE_CONTROL_ENV)
++    if not raw:
++        return None
++    control = json.loads(raw)
++    gate = control.get("gate", "detector")
++    source = control.get("source", "ranked")
++    if gate not in {"detector", "random", "nll", "always"} or source not in {"ranked", "random"}:
++        raise ValueError(f"invalid {GATE_CONTROL_ENV}: {raw}")
++    if gate == "random" and not 0.0 <= float(control["rate"]) <= 1.0:
++        raise ValueError("gate=random requires rate in [0, 1]")
++    if gate == "nll":
++        float(control["nll_threshold"])
++    return {"gate": gate, "source": source, "seed": int(control.get("seed", 0)),
++            **({"rate": float(control["rate"])} if gate == "random" else {}),
++            **({"nll_threshold": float(control["nll_threshold"])} if gate == "nll" else {})}
++
++
++def seeded_uniform(seed, decision_key, salt):
++    digest = hashlib.sha256(f"{seed}|{decision_key}|{salt}".encode()).digest()
++    return int.from_bytes(digest[:8], "big") / 2.0 ** 64
++
++
++def random_source_order(prepared, seed, decision_key):
++    """Seeded order over the lexical ranker's eligible pool, overlap not required."""
++    users = [event for event in prepared._store.events if event.kind == "user"]
++    if not users:
++        return []
++    current_user = users[-1]
++    excluded = set(prepared.memory.view.raw_event_ids)
++    excluded.update(prepared.memory.view.mandatory_raw_event_ids)
++    excluded.update(prepared.metadata.get("revision_cancelled_event_ids") or ())
++    excluded.update(prepared.metadata.get("native_protection_full_event_ids") or ())
++    eligible = set(prepared.metadata["eligible_extraction"]["eligible_event_ids"])
++    pool = [event.event_id for event in prepared._store.events
++            if event.event_id in eligible and event.event_id not in excluded and event.complete
++            and event.kind != "instruction" and event.event_id != current_user.event_id]
++    return sorted(pool, key=lambda event_id: seeded_uniform(seed, decision_key, "source:" + event_id))
+ 
+ 
+ def memory_signature(memory):
+@@ -48,6 +100,7 @@
+         self.retrieval_draft = "on"
+         self.risk_model = risk_model if risk_model is not None else C1RiskArtifact(config["risk_artifact"])
+         self._reviewed_states = set()
++        self.gate_control = load_gate_control()
+ 
+     def prepare(self, payload, *, ratio, max_new_tokens):
+         if ratio != 8:
+@@ -62,6 +115,8 @@
+                 "gate_order": "before_retrieval", "one_regeneration_per_decision": True,
+                 "cumulative_quota": False, "stable_call_ids": True,
+             }
++            if self.gate_control is not None:
++                prepared.metadata["candidate_algorithm"]["gate_control"] = copy.deepcopy(self.gate_control)
+             prepared.metadata["route"].update(
+                 baseline_identity=VERSION + ":" + self.variant,
+                 recovery_enabled=True, max_generations_per_decision=2)
+@@ -139,10 +194,29 @@
+         }
+         if not prediction.available or prediction.score is None:
+             raise PolicyInputError("Candidate T02 risk unavailable: " + str(prediction.reason))
+-        triggered = prediction.score > self.threshold
++        detector_triggered = prediction.score > self.threshold
++        try:
++            draft_mean_nll = _draft_nll_features(context.get("draft_logprobs"))[0]
++        except (TypeError, ValueError):
++            draft_mean_nll = None
++        control = self.gate_control
++        decision_key = prepared.metadata["decision_key"]
++        if control is None or control["gate"] == "detector":
++            triggered = detector_triggered
++        elif control["gate"] == "random":
++            triggered = seeded_uniform(control["seed"], decision_key, "gate") < control["rate"]
++        elif control["gate"] == "nll":
++            triggered = draft_mean_nll is not None and draft_mean_nll > control["nll_threshold"]
++        else:
++            triggered = True
+         decision["gate"] = {"type": "risk", "score": prediction.score,
+                             "threshold": self.threshold, "triggered": triggered,
+-                            "reason": "risk_triggered" if triggered else "risk_not_above_threshold"}
++                            "reason": "risk_triggered" if triggered else "risk_not_above_threshold",
++                            "detector_triggered": detector_triggered,
++                            "draft_mean_nll": draft_mean_nll}
++        if control is not None:
++            decision["gate"].update(type="control_" + control["gate"], control=copy.deepcopy(control),
++                                    reason="control_triggered" if triggered else "control_not_triggered")
+         review_reason, review_key, goal, records = (None, None, None, None)
+         if self.variant == "goal_rescue" and self.completion_review_enabled:
+             review_reason, review_key, goal, records = self._goal_review_request(
+@@ -168,6 +242,10 @@
+         if not triggered:
+             return finish("risk_not_above_threshold")
+         _, source = self._select_source(prepared, draft_tool_calls, draft_text)
++        if control is not None and control["source"] == "random":
++            source = {**source, "lexical_ranked_candidate_event_ids": list(source["ranked_candidate_event_ids"]),
++                      "ranked_candidate_event_ids": random_source_order(prepared, control["seed"], decision_key),
++                      "control_source": "seeded_random_eligible_pool"}
+         decision["source"] = source
+         trials = []
+         for candidate in source["ranked_candidate_event_ids"]:
+--- a/experiments/history_system/runtime/benchmarks/memory_runtime/event_native_step.py
++++ b/experiments/history_system/runtime/benchmarks/memory_runtime/event_native_step.py
+@@ -4,6 +4,7 @@
+ import copy
+ import hashlib
+ import json
++import os
+ import time
+ from contextlib import contextmanager
+ from dataclasses import asdict
+@@ -15,6 +16,23 @@
+ from .event_native import memory_to_dict
+ from .event_native_draft import NATIVE_DRAFT_VERSION, decode_native_generation
+ from .racer.capacity import HistoryCapacityInfeasible
++
++
++def _action_key(draft) -> list:
++    """Executable action of a parsed draft: sorted (name, canonical args) tool
++    calls, or a single answer marker when the draft calls no tool."""
++    calls = []
++    for call in draft.tool_calls or ():
++        function = call.get('function', {}) if isinstance(call, dict) else {}
++        arguments = function.get('arguments')
++        if isinstance(arguments, str):
++            try:
++                arguments = json.loads(arguments)
++            except ValueError:
++                pass
++        calls.append(json.dumps({'name': function.get('name'), 'arguments': arguments},
++                                sort_keys=True, ensure_ascii=False))
++    return sorted(calls) if calls else ['<answer>']
+ 
+ 
+ class EventNativeStepError(RuntimeError):
+@@ -130,6 +148,9 @@
+                         session_id=key[0], decision_key=key[1],
+                         shadow_features=(stats.get('shadow_features')
+                                          if isinstance(stats, dict) else None))
++                probe_url = os.environ.get('RACER_DRIFT_PROBE_URL')
++                if probe_url:
++                    record['drift_probe'] = self._drift_probe(payload, draft, probe_url)
+                 if recovery_disabled:
+                     risk_observer = getattr(self.controller, 'calibration_risk', None)
+                     if callable(risk_observer):
+@@ -448,6 +469,46 @@
+         check = getattr(self.generator, 'regeneration_capacity', None)
+         return check(memory) if callable(check) else None
+ 
++    def _drift_probe(self, payload, draft, url):
++        """Racer rebuttal drift label: the full-context draft for the same
++        visible messages, as a stateless plain request (no C2KV annotations,
++        no session), decoded with the same native parser. Labels only; the
++        submitted action is unchanged."""
++        import urllib.request
++        from types import SimpleNamespace
++        out = {'schema': 'racer-drift-probe-v1', 'status': 'failed'}
++        try:
++            kwargs = {'tools': payload['tools']} if payload.get('tools') else {}
++            ids = self.tokenizer.apply_chat_template(
++                payload['messages'], add_generation_prompt=True, tokenize=True, **kwargs)
++            if not isinstance(ids, list):
++                ids = list(ids['input_ids'])
++            body = json.dumps({'input_ids': ids, 'sampling_params': {
++                'temperature': 0, 'max_new_tokens': self.max_new_tokens,
++                'skip_special_tokens': False}}).encode('utf-8')
++            request = urllib.request.Request(url.rstrip('/') + '/generate', data=body,
++                                             headers={'Content-Type': 'application/json'})
++            timeout = float(os.environ.get('RACER_DRIFT_PROBE_TIMEOUT', '1800'))
++            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
++            with opener.open(request, timeout=timeout) as response:
++                reply = json.loads(response.read())
++            finish = (reply.get('meta_info') or {}).get('finish_reason') or {}
++            finish = finish.get('type') if isinstance(finish, dict) else finish
++            eos = {self.tokenizer.eos_token_id, self.tokenizer.convert_tokens_to_ids('<|im_end|>')}
++            full = decode_native_generation(
++                self.tokenizer,
++                SimpleNamespace(token_ids=list(reply.get('output_ids') or []),
++                                finish_reason=finish, stats={'eos_token_ids': tuple(eos)}),
++                call_id_prefix='full')
++            full_action, draft_action = _action_key(full), _action_key(draft)
++            out.update(status='ok', prompt_tokens=len(ids), full_parse_status=full.status,
++                       full_action=full_action, draft_action=draft_action,
++                       differs=full_action != draft_action,
++                       full_text_sha256=hashlib.sha256((full.text or '').encode()).hexdigest())
++        except Exception as error:  # a failed probe must not change the decision
++            out['error'] = {'type': type(error).__name__, 'message': str(error)[:500]}
++        return out
++
+     def _generate(self, memory, metadata, record, phase, *, compression_chunks=None):
+         from .budget_guard import history_budget_receipt
+         budget = history_budget_receipt(memory, metadata, self.controller,
+--- a/experiments/history_system/c1_artifact_binding.py
++++ b/experiments/history_system/c1_artifact_binding.py
+@@ -114,6 +114,12 @@
+     verified: dict[str, dict[str, Any]] = {}
+     for relative, expected in sorted(manifest["files"].items()):
+         path = checkpoint / relative
++        if not path.is_file() and relative == "model.safetensors.reconstructing.json":
++            # Rebuttal deployment: the Hub copy (Jasonning/c2kv) has no downloader
++            # reconstruction metadata; it is not read at inference. The weights,
++            # tokenizer and config entries below are still verified by SHA-256.
++            verified[relative] = {"absent": True, "reason": "download metadata not in the Hub copy"}
++            continue
+         if not path.is_file():
+             raise ValueError(f"C1000 checkpoint is missing required file: {relative}")
+         actual_size = path.stat().st_size

@@ -32,7 +32,16 @@ def load_jsonl(path: Path) -> list[dict]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--allow-known-blockers", action="store_true")
+    parser.add_argument("--profile", choices=("portable", "paper-b256", "rebuttal-a100"), default="portable")
     args = parser.parse_args()
+    if args.profile == "rebuttal-a100":
+        from c2kv_eval.paper_b256.rebuttal import references, summary
+        print(json.dumps(summary(references().values()), indent=2))
+        return
+    if args.profile == "paper-b256":
+        from c2kv_eval.paper_b256.reference import table
+        print(json.dumps(table(), indent=2))
+        return
     config = json.loads(CONFIG.read_text(encoding="utf-8"))
     rows = load_jsonl(DATA)
     ids = [str(row["id"]) for row in rows]

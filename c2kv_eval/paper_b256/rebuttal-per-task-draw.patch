@@ -1,0 +1,25 @@
+--- a/experiments/history_system/runtime/benchmarks/memory_runtime/candidate_algorithms/controller.py
++++ b/experiments/history_system/runtime/benchmarks/memory_runtime/candidate_algorithms/controller.py
+@@ -201,10 +201,12 @@
+             draft_mean_nll = None
+         control = self.gate_control
+         decision_key = prepared.metadata["decision_key"]
++        # decision_key ("turn-i/step-j") repeats across tasks; draws are per task and decision.
++        draw_key = f"{prepared._store.session_id}|{decision_key}"
+         if control is None or control["gate"] == "detector":
+             triggered = detector_triggered
+         elif control["gate"] == "random":
+-            triggered = seeded_uniform(control["seed"], decision_key, "gate") < control["rate"]
++            triggered = seeded_uniform(control["seed"], draw_key, "gate") < control["rate"]
+         elif control["gate"] == "nll":
+             triggered = draft_mean_nll is not None and draft_mean_nll > control["nll_threshold"]
+         else:
+@@ -244,7 +246,7 @@
+         _, source = self._select_source(prepared, draft_tool_calls, draft_text)
+         if control is not None and control["source"] == "random":
+             source = {**source, "lexical_ranked_candidate_event_ids": list(source["ranked_candidate_event_ids"]),
+-                      "ranked_candidate_event_ids": random_source_order(prepared, control["seed"], decision_key),
++                      "ranked_candidate_event_ids": random_source_order(prepared, control["seed"], draw_key),
+                       "control_source": "seeded_random_eligible_pool"}
+         decision["source"] = source
+         trials = []

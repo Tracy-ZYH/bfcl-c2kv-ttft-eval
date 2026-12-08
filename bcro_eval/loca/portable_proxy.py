@@ -66,6 +66,26 @@ def _terminal_without_tool_reason(response: Any) -> str | None:
     return str(finish_reason)
 
 
+def _truncated_retry_payload(
+    staged: Mapping[str, Any], reason: str,
+) -> dict[str, Any]:
+    """Retry the same decision after generation truncation."""
+    retry = dict(staged)
+    context = dict(retry.get("c2kv_eval_context") or {})
+    context.update({
+        "loca_request_phase": "generation_retry",
+        "loca_generation_retry": True,
+        "loca_generation_retry_reason": reason,
+    })
+    retry["c2kv_eval_context"] = context
+    for key in ("max_completion_tokens", "max_tokens"):
+        value = retry.get(key)
+        if isinstance(value, int) and value > 0:
+            retry[key] = min(value * 2, 16384)
+            break
+    return retry
+
+
 def _truncated_without_completion_reason(response: Any) -> str | None:
     """Retry a truncated non-completion tool response once."""
     if not isinstance(response, Mapping) or response.get("object") == "error":
@@ -82,7 +102,7 @@ def _truncated_without_completion_reason(response: Any) -> str | None:
     calls = message.get("tool_calls") or []
     if any(COMPLETION_TOOL_MARKER in str(((call.get("function") or {}).get("name") or "")).lower() for call in calls if isinstance(call, Mapping)):
         return None
-    return "length_with_noncompletion_tool"
+    return "length"
 
 
 def _completion_retry_payload(
@@ -230,9 +250,13 @@ def _deterministic_post_json(path, payload, timeout, *args, **kwargs):
         staged["seed"] = 0
         completion_tool = _completion_tool_name(staged.get("tools"))
     response = _ORIGINAL_POST_JSON(path, staged, timeout, *args, **kwargs)
+    truncated_reason = _truncated_without_completion_reason(response)
+    if truncated_reason and not initial_decision:
+        return _ORIGINAL_POST_JSON(
+            path, _truncated_retry_payload(staged, truncated_reason),
+            timeout, *args, **kwargs
+        )
     terminal_reason = _terminal_without_tool_reason(response)
-    if terminal_reason is None:
-        terminal_reason = _truncated_without_completion_reason(response)
     if (
         completion_tool
         and not initial_decision

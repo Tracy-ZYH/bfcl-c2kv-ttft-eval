@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT="${ROOT:-/home/zhuyuhan/project/bfcl-c2kv-ttft-eval-bcro-crossdataset}"
+ROOT="${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 LOCA_ROOT="${LOCA_ROOT:-/home/zhuyuhan/project/benchmarks/LOCA-bench}"
+METHOD="${METHOD:-all}"
+LENGTH="${LENGTH:-all}"
+TASK="${TASK:-}"
+SMOKE_TASKS="${SMOKE_TASKS:-2}"
 PHASE="${PHASE:-smoke}"
 GPUS="${GPUS:-5}"
 MODEL="${MODEL:-/home/zhuyuhan/models/b_history/arm-C/seed-42/checkpoint-1000}"
@@ -21,6 +25,9 @@ MEM_FRACTION_STATIC="${MEM_FRACTION_STATIC:-0.65}"
 C2KV_POOL_FRACTION="${C2KV_POOL_FRACTION:-0.15}"
 PORT_OFFSET="${PORT_OFFSET:-0}"
 
+[[ "${METHOD}" == "all" || "${METHOD}" == "full" || "${METHOD}" == "racer" || "${METHOD}" == "bcro" ]] || { echo "METHOD must be all, full, racer, or bcro" >&2; exit 2; }
+[[ "${LENGTH}" == "all" || "${LENGTH}" == "8k" || "${LENGTH}" == "16k" || "${LENGTH}" == "32k" ]] || { echo "LENGTH must be all, 8k, 16k, or 32k" >&2; exit 2; }
+[[ "${SMOKE_TASKS}" =~ ^[0-9]+$ && "${SMOKE_TASKS}" -ge 1 ]] || { echo "SMOKE_TASKS must be a positive integer" >&2; exit 2; }
 cd "${ROOT}"
 [[ "${PHASE}" == "smoke" || "${PHASE}" == "formal" ]] || {
   echo "PHASE must be smoke or formal" >&2; exit 2;
@@ -46,13 +53,14 @@ else
   echo "GPUS must contain one physical ID (serial), or three IDs (parallel)" >&2
   exit 2
 fi
+if [[ "${#GPU_IDS[@]}" == 3 && "${METHOD}" != "all" ]]; then echo "METHOD=${METHOD} requires a single GPU" >&2; exit 2; fi
 for path in "${ROOT}" "${LOCA_ROOT}" "${MODEL}" "${TOKENIZER}" "${ARTIFACT}"; do
   [[ -e "${path}" ]] || { echo "missing required path: ${path}" >&2; exit 2; }
 done
 [[ -x "${SGLANG_PYTHON}" ]] || { echo "missing SGLang Python: ${SGLANG_PYTHON}" >&2; exit 2; }
 "${SGLANG_PYTHON}" -m bcro_eval.loca.prepare_configs \
   --loca-root "${LOCA_ROOT}" --out-dir "${ROOT}/bcro_eval/loca/configs" \
-  --smoke-tasks 2
+  --smoke-tasks "${SMOKE_TASKS}" --task "${TASK}"
 [[ -x "${LOCA_PYTHON}" ]] || {
   echo "missing LOCA environment: ${LOCA_PYTHON}; run bcro_eval/loca/setup_loca.sh" >&2; exit 2;
 }
@@ -223,7 +231,9 @@ run_loca() {
 
 run_method() {
   local method="$1" server_port="$2" base_port="$3"
-  for length in 8k 16k 32k; do
+  local -a lengths=(8k 16k 32k)
+  [[ "${LENGTH}" == "all" ]] || lengths=("${LENGTH}")
+  for length in "${lengths[@]}"; do
     local out="${RESULT_ROOT}/${method}/${length}"
     mkdir -p "${out}"
     local children=() endpoint
@@ -269,9 +279,9 @@ run_method() {
 
 if [[ "${SINGLE_GPU}" == 1 ]]; then
   echo "single-GPU serial run: physical GPU ${GPU_IDS[0]}"
-  run_method full "${SERVER_PORTS[0]}" "$((39440 + PORT_OFFSET))"
-  run_method racer "${SERVER_PORTS[0]}" "$((39550 + PORT_OFFSET))"
-  run_method bcro "${SERVER_PORTS[0]}" "$((39660 + PORT_OFFSET))"
+  [[ "${METHOD}" == "all" || "${METHOD}" == "full" ]] && run_method full "${SERVER_PORTS[0]}" "$((39440 + PORT_OFFSET))"
+  [[ "${METHOD}" == "all" || "${METHOD}" == "racer" ]] && run_method racer "${SERVER_PORTS[0]}" "$((39550 + PORT_OFFSET))"
+  [[ "${METHOD}" == "all" || "${METHOD}" == "bcro" ]] && run_method bcro "${SERVER_PORTS[0]}" "$((39660 + PORT_OFFSET))"
 else
   run_method full "${SERVER_PORTS[0]}" "$((39440 + PORT_OFFSET))" & WORKER_FULL=$!
   run_method racer "${SERVER_PORTS[1]}" "$((39550 + PORT_OFFSET))" & WORKER_RACER=$!

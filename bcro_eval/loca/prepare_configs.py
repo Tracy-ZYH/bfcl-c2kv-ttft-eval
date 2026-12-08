@@ -28,6 +28,7 @@ def main(argv=None):
     parser.add_argument("--loca-root", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--smoke-tasks", type=int, default=2)
+    parser.add_argument("--task", default="", help="select one official task name")
     args = parser.parse_args(argv)
     if args.smoke_tasks < 1:
         parser.error("--smoke-tasks must be positive")
@@ -81,6 +82,8 @@ def main(argv=None):
         selected, names = [], set()
         for config in configurations:
             name = str(config.get("name"))
+            if args.task and name != args.task:
+                continue
             if name in names:
                 continue
             names.add(name)
@@ -93,6 +96,8 @@ def main(argv=None):
                        ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
+        if args.task and not selected:
+            raise SystemExit(f"{source}: task not found: {args.task}")
         manifest["lengths"][length] = {
             "official_config": f"task-configs/{source.name}",
             "official_task_count": 75,

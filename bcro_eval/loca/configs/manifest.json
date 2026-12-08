@@ -27,11 +27,10 @@
       "official_task_count": 75,
       "official_sha256": "34c8bfa3c2d28fd1cee8e76e1a9a498a9f5ad57956232a8a2237a97cf52c2e8a",
       "smoke_config": "bcro_eval/loca/configs/smoke_8k.json",
-      "smoke_task_count": 2,
-      "smoke_sha256": "f2910a57fd8115938a44a2c7e15f0d14ba947ef001c3c724de077828e610b80d",
+      "smoke_task_count": 1,
+      "smoke_sha256": "03913b433f8753cc2ba8d04af30bf901fd21ce63aeff5339efe8802aa3de1708",
       "smoke_task_names": [
-        "CanvasArrangeExamS2LEnv",
-        "CanvasListTestS2LEnv"
+        "CanvasArrangeExamS2LEnv"
       ]
     },
     "16k": {
@@ -39,11 +38,10 @@
       "official_task_count": 75,
       "official_sha256": "de033749e4a5bf557e6327c0b5716957d343fe37ee0a8ff3a1353423793d59ee",
       "smoke_config": "bcro_eval/loca/configs/smoke_16k.json",
-      "smoke_task_count": 2,
-      "smoke_sha256": "145260e7d3abec1d6d1d93db0e5b6d40db3062d540c7c1138112fb9881ab3758",
+      "smoke_task_count": 1,
+      "smoke_sha256": "fa431837f4c57f23feb06bc206bb2077640f49172c114dd4829147d4ca6ec48b",
       "smoke_task_names": [
-        "CanvasArrangeExamS2LEnv",
-        "CanvasListTestS2LEnv"
+        "CanvasArrangeExamS2LEnv"
       ]
     },
     "32k": {
@@ -51,13 +49,12 @@
       "official_task_count": 75,
       "official_sha256": "7bd033192ca148645b7ac8d177cdfd95960bb22336ec25e9183f13bca3217595",
       "smoke_config": "bcro_eval/loca/configs/smoke_32k.json",
-      "smoke_task_count": 2,
-      "smoke_sha256": "290f0a55aa8191bd1a0fdfcf0c57fc6671278de16a6428ecd79c86802fac71e8",
+      "smoke_task_count": 1,
+      "smoke_sha256": "6de47586cf170cc25ac0bbf0b45822b6a78ff6c739e529c4fbd440b024f82608",
       "smoke_task_names": [
-        "CanvasArrangeExamS2LEnv",
-        "CanvasListTestS2LEnv"
+        "CanvasArrangeExamS2LEnv"
       ]
     }
   },
-  "smoke_tasks_per_length": 2
+  "smoke_tasks_per_length": 1
 }

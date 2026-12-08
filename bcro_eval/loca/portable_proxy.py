@@ -6,6 +6,8 @@ completed assistant/tool interactions can be represented by C2KV gists.
 """
 from __future__ import annotations
 
+import json
+
 from typing import Any, Mapping
 
 from .contract import AGENT_SYSTEM_PROMPT_SHA256, with_agent_system_prompt
@@ -124,6 +126,43 @@ def _completion_retry_payload(
     return retry
 
 
+def _has_state_change_tool_call(messages: list[Mapping[str, Any]]) -> bool:
+    """Detect a preceding model-authored state-changing tool call."""
+    mutation_words = (
+        "write", "update", "create", "delete", "remove", "append",
+        "insert", "fill", "edit", "modify", "set_", "move", "send",
+    )
+    for message in messages:
+        for call in message.get("tool_calls") or []:
+            function = call.get("function") or {}
+            name = str(function.get("name") or "").lower()
+            if any(word in name for word in mutation_words):
+                return True
+    return False
+
+
+def _incomplete_claim_retry_payload(staged: Mapping[str, Any]) -> dict[str, Any]:
+    """Ask the model to continue once after a premature completion claim."""
+    retry = dict(staged)
+    retry["messages"] = list(staged.get("messages") or []) + [{
+        "role": "system",
+        "content": (
+            "The task is not complete yet. Continue using the provided tools "
+            "to perform every requested state change. Do not call claim_done "
+            "until the requested files or external state have actually been "
+            "updated."
+        ),
+    }]
+    retry["tool_choice"] = "auto"
+    context = dict(retry.get("c2kv_eval_context") or {})
+    context.update({
+        "loca_request_phase": "incomplete_claim_retry",
+        "loca_incomplete_claim_retry": True,
+    })
+    retry["c2kv_eval_context"] = context
+    return retry
+
+
 def _apply_semantic_budget(
     out: list[dict[str, Any]],
     counts: dict[str, Any],
@@ -192,6 +231,35 @@ def _loca_semantic_units(
     return units
 
 
+def _loca_history_error_reason(
+    messages: list[Mapping[str, Any]],
+) -> str | None:
+    """Return a visible tool failure that makes compressed replay unsafe.
+
+    LOCA filesystem and MCP errors are part of the observable trajectory. A
+    gist made after such an error can hide the exact recovery context and lead
+    to repeated calls against the same invalid path. This is deliberately a
+    narrow adapter-level guard: it does not inspect task IDs, answers, or
+    checker state.
+    """
+    needles = (
+        "tool execution error",
+        "access denied",
+        "path outside allowed directories",
+        "failed to get response after multiple retries",
+        "invalid filename",
+    )
+    for message in messages:
+        if message.get("role") != "tool":
+            continue
+        content = str(message.get("content") or "")
+        lowered = content.lower()
+        for needle in needles:
+            if needle in lowered:
+                return needle
+    return None
+
+
 def _loca_assemble(messages: list[dict[str, Any]], arm, timeout: int = 600):
     if not getattr(arm, "compress_history", False):
         return _ORIGINAL_ASSEMBLE(messages, arm, timeout)
@@ -199,6 +267,18 @@ def _loca_assemble(messages: list[dict[str, Any]], arm, timeout: int = 600):
     if not history:
         # A no-history Racer draft must be byte-for-byte the Full draft path.
         return _ORIGINAL_ASSEMBLE(messages, arm, timeout)
+    error_reason = _loca_history_error_reason(messages)
+    if error_reason:
+        # Preserve the exact observable tool/error trajectory. Compressing
+        # after an execution error can hide the failed path and cause the
+        # agent to repeat it; this fallback is LOCA-only and fail-closed.
+        out, counts = _ORIGINAL_ASSEMBLE(
+            messages, portable.FULL_ASSEMBLY, timeout
+        )
+        counts["loca_compression_fallback"] = "full_raw_after_tool_error"
+        counts["loca_compression_fallback_reason"] = error_reason
+        counts["loca_compression_fallback_preserves_history"] = True
+        return out, counts
     staged = [dict(message) for message in messages]
     protected_index = next(
         (index for index, message in enumerate(staged)
@@ -250,6 +330,26 @@ def _deterministic_post_json(path, payload, timeout, *args, **kwargs):
         staged["seed"] = 0
         completion_tool = _completion_tool_name(staged.get("tools"))
     response = _ORIGINAL_POST_JSON(path, staged, timeout, *args, **kwargs)
+    if str(path).endswith("/v1/chat/completions"):
+        choices = response.get("choices") if isinstance(response, Mapping) else None
+        message = choices[0].get("message") if choices else None
+        calls = (message.get("tool_calls") or []) if isinstance(message, Mapping) else []
+        has_claim = COMPLETION_TOOL_MARKER in json.dumps(response, ensure_ascii=False).lower() or any(
+            COMPLETION_TOOL_MARKER in str(
+                ((call.get("function") or {}).get("name") or "")
+            ).lower()
+            for call in calls if isinstance(call, Mapping)
+        )
+        context = staged.get("c2kv_eval_context") or {}
+        if (
+            has_claim
+            and not context.get("loca_incomplete_claim_retry")
+            and not _has_state_change_tool_call(staged.get("messages") or [])
+        ):
+            response = _ORIGINAL_POST_JSON(
+                path, _incomplete_claim_retry_payload(staged),
+                timeout, *args, **kwargs
+            )
     truncated_reason = _truncated_without_completion_reason(response)
     if truncated_reason and not initial_decision:
         return _ORIGINAL_POST_JSON(

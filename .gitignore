@@ -16,7 +16,7 @@ __pycache__/
 nohup.out
 
 # Models / checkpoints
-models/
+/models/
 checkpoints/
 
 # IDE

@@ -1,0 +1,63 @@
+{
+  "schema": "bcro-loca-config-manifest-v1",
+  "loca_commit": "8b6fac49d9edd92922593e703b74ea255357c3ec",
+  "frozen_contract": {
+    "bcro_artifact": "artifacts/bcro/bcro_artifact.seed0.json",
+    "bcro_artifact_sha256": "22f7f08ada9ed7588c85774aa2f4789e9a69e113279e502f22c73f0ca295a84d",
+    "t02_artifact": "runtime/artifacts/c1_risk.t02_v1.json",
+    "t02_artifact_sha256": "18a11f73aa1f7d4b0add86eed66ae9e5e129ea4bdfbe0dfad23faf4f7d2fb4ab",
+    "t02_threshold": 0.5,
+    "compression_ratio": 8,
+    "history_budget_tokens": 256,
+    "sampling": {
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "seed": 0
+    },
+    "initial_loca_environment": "full_raw_protected",
+    "agent_system_prompt_kind": "method_neutral_sandbox_capability",
+    "agent_system_prompt_sha256": "0e68cff1f8dfac483d4207aa6495d84cc8e7dbefcfb2a9e523bf39ddd949e457",
+    "initial_tool_choice": "required",
+    "later_tool_choice": "auto",
+    "completion_tool_required": "claim_done"
+  },
+  "lengths": {
+    "8k": {
+      "official_config": "task-configs/final_8k_set_config.json",
+      "official_task_count": 75,
+      "official_sha256": "34c8bfa3c2d28fd1cee8e76e1a9a498a9f5ad57956232a8a2237a97cf52c2e8a",
+      "smoke_config": "bcro_eval/loca/configs/smoke_8k.json",
+      "smoke_task_count": 2,
+      "smoke_sha256": "f2910a57fd8115938a44a2c7e15f0d14ba947ef001c3c724de077828e610b80d",
+      "smoke_task_names": [
+        "CanvasArrangeExamS2LEnv",
+        "CanvasListTestS2LEnv"
+      ]
+    },
+    "16k": {
+      "official_config": "task-configs/final_16k_set_config.json",
+      "official_task_count": 75,
+      "official_sha256": "de033749e4a5bf557e6327c0b5716957d343fe37ee0a8ff3a1353423793d59ee",
+      "smoke_config": "bcro_eval/loca/configs/smoke_16k.json",
+      "smoke_task_count": 2,
+      "smoke_sha256": "145260e7d3abec1d6d1d93db0e5b6d40db3062d540c7c1138112fb9881ab3758",
+      "smoke_task_names": [
+        "CanvasArrangeExamS2LEnv",
+        "CanvasListTestS2LEnv"
+      ]
+    },
+    "32k": {
+      "official_config": "task-configs/final_32k_set_config.json",
+      "official_task_count": 75,
+      "official_sha256": "7bd033192ca148645b7ac8d177cdfd95960bb22336ec25e9183f13bca3217595",
+      "smoke_config": "bcro_eval/loca/configs/smoke_32k.json",
+      "smoke_task_count": 2,
+      "smoke_sha256": "290f0a55aa8191bd1a0fdfcf0c57fc6671278de16a6428ecd79c86802fac71e8",
+      "smoke_task_names": [
+        "CanvasArrangeExamS2LEnv",
+        "CanvasListTestS2LEnv"
+      ]
+    }
+  },
+  "smoke_tasks_per_length": 2
+}

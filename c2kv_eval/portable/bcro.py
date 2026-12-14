@@ -149,7 +149,12 @@ class BCROScheduler:
     def from_path(cls, path: str | Path) -> "BCROScheduler":
         return cls(json.loads(Path(path).read_text(encoding="utf-8")))
 
-    def route_observed(self, observed: Mapping[str, float]) -> dict[str, Any]:
+    def route_observed(
+        self,
+        observed: Mapping[str, float],
+        *,
+        racer_arm: str = "c2kv_racer",
+    ) -> dict[str, Any]:
         try:
             full_ms = self.full_model.predict(full_cost_features(observed))
             racer_ms = self.racer_model.predict(racer_cost_features(observed))
@@ -174,7 +179,12 @@ class BCROScheduler:
             }
         decision.update({
             "schema": "bcro-decision-v1",
-            "selected_arm": "c2kv_racer" if decision["compress"] else "full",
+            "selected_arm": racer_arm if decision["compress"] else "full",
+            "racer_arm": racer_arm,
+            # Frozen Stage-A costs were fitted from the C2KV paired profile.
+            # Keep transfer status explicit for training-free backend summaries.
+            "cost_model_source": "c2kv_8x_paired_ttft",
+            "backend_transfer_unvalidated": racer_arm != "c2kv_racer",
             "features": dict(observed),
             "artifact_sha256": self.artifact_sha256,
             "history_compression_ratio": 8 if decision["compress"] else 1,
@@ -184,12 +194,18 @@ class BCROScheduler:
         })
         return decision
 
-    def route(self, payload: Mapping[str, Any], tokenizer: Any) -> dict[str, Any]:
+    def route(
+        self,
+        payload: Mapping[str, Any],
+        tokenizer: Any,
+        *,
+        racer_arm: str = "c2kv_racer",
+    ) -> dict[str, Any]:
         started = time.perf_counter()
         observed = extract_features(payload, tokenizer)
         feature_ms = (time.perf_counter() - started) * 1000.0
         prediction_started = time.perf_counter()
-        decision = self.route_observed(observed)
+        decision = self.route_observed(observed, racer_arm=racer_arm)
         decision["feature_extraction_ms"] = feature_ms
         decision["prediction_ms"] = (
             time.perf_counter() - prediction_started

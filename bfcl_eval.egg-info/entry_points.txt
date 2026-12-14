@@ -1,2 +1,3 @@
 [console_scripts]
 bfcl = bfcl_eval.__main__:cli
+c2kv-bench = c2kv_eval.portable.run:main

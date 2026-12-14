@@ -185,8 +185,8 @@ class LocaAdapterTest(unittest.TestCase):
         self.assertEqual(once, twice)
         self.assertEqual(once[0]["role"], "system")
         self.assertNotIn("Canvas", once[0]["content"])
-        self.assertIn("claim_done", once[0]["content"])
-        self.assertIn("claim_done_claim_done", once[0]["content"])
+        self.assertIn("completion function", once[0]["content"])
+        self.assertNotIn("claim_done_claim_done", once[0]["content"])
 
     def test_initial_environment_is_scaffold_not_history(self):
         scaffold, history, current = split_loca_messages(MESSAGES)
@@ -323,20 +323,9 @@ class LocaAdapterTest(unittest.TestCase):
                     }}],
                 }, 10)
 
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["tool_choice"], "auto")
-        self.assertEqual(calls[1]["tool_choice"], {
-            "type": "function",
-            "function": {"name": "claim_done_claim_done"},
-        })
-        self.assertTrue(
-            calls[1]["c2kv_eval_context"]["loca_completion_retry"]
-        )
-        self.assertEqual(
-            result["choices"][0]["message"]["tool_calls"][0]
-            ["function"]["name"],
-            "claim_done_claim_done",
-        )
+        self.assertEqual(result["choices"][0]["finish_reason"], "stop")
 
     def test_later_length_retries_once_with_completion_tool(self):
         calls = []

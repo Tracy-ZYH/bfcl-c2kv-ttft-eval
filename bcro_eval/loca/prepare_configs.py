@@ -80,15 +80,19 @@ def main(argv=None):
                 f"{source}: expected 75 official tasks, got {len(configurations)}"
             )
         selected, names = [], set()
+        # Formal runs must preserve every official instance, including
+        # repeated environment types with different seeds. Small smoke runs
+        # retain the historical type-deduplication behavior.
+        preserve_all_instances = args.smoke_tasks >= len(configurations)
         for config in configurations:
             name = str(config.get("name"))
             if args.task and name != args.task:
                 continue
-            if name in names:
+            if not preserve_all_instances and name in names:
                 continue
             names.add(name)
             selected.append(config)
-            if len(selected) == args.smoke_tasks:
+            if not preserve_all_instances and len(selected) == args.smoke_tasks:
                 break
         target = args.out_dir / f"smoke_{length}.json"
         target.write_text(

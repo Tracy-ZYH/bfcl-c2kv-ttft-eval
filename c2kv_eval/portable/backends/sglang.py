@@ -462,6 +462,16 @@ class SglangBackend(Backend):
                 })
             if spec.get("target_tokens") is not None:
                 eviction["target_tokens"] = int(spec["target_tokens"])
+            if spec.get("recovery_mode"):
+                # Retry-only message boundaries. The server maps them with
+                # its own chat template; the proxy never sends token indices.
+                for key in (
+                    "recovery_mode", "recovery_protocol",
+                    "recovery_start_message_count",
+                    "recovery_end_message_count", "recovery_doc_indices",
+                ):
+                    if spec.get(key) is not None:
+                        eviction[key] = spec[key]
             hint: Dict[str, Any] = {
                 # left at 0 on purpose: serving_chat._resolve_history_kv_
                 # eviction_range overwrites it with the server's own exact
@@ -485,6 +495,12 @@ class SglangBackend(Backend):
                     "enabled": True,
                     "session_id": session_id,
                 }
+                if spec.get("recovery_mode"):
+                    hint["persistent_history_session"]["recovery_append"] = {
+                        "enabled": True,
+                        "recovery_replay": True,
+                        "replay_current_query": True,
+                    }
             return list(messages), hint, session_id
 
         record = self.history_kv_extract(
@@ -843,6 +859,17 @@ class SglangBackend(Backend):
                 "history_kv_after_recovery_active_tokens"),
             "history_kv_recovered_segment_size": report.get(
                 "history_kv_recovered_segment_size"),
+            "history_kv_recovery_semantics": report.get("recovery_semantics"),
+            "history_kv_recovery_state_preserved": report.get(
+                "recovery_state_preserved"),
+            "history_kv_recovery_target_coverage": report.get(
+                "recovery_target_coverage"),
+            "history_kv_duplicate_raw_tokens": report.get(
+                "duplicate_raw_token_count"),
+            "history_kv_alignment_extra_tokens": report.get(
+                "alignment_extra_tokens"),
+            "history_kv_dropped_original_retained_tokens": report.get(
+                "dropped_original_retained_tokens"),
             # physical path (measured by PhysicalHistoryKVEvictor)
             "history_kv_eviction_ok": physical.get("success"),
             "history_kv_eviction_error": physical.get("error") or None,

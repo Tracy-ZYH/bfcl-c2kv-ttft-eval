@@ -82,6 +82,10 @@ HISTORY_KV_DEFAULTS: Dict[str, Any] = {
     "recovery_mode": None,         # replace | append (deduplicated)
     "recovery_window": 1,          # contiguous history docs, W2 => 2
     "recovery_start_doc": 0,
+    # Recovery capability is an explicit server contract. It must never be
+    # inferred from persistent_session or enabled by a launcher default.
+    "state_preserving_recovery": False,
+    "recovery_protocol": None,
     # CommitKV lifecycle policy settings; target_tokens is fixed separately.
     "commitkv": None,
 }

@@ -55,7 +55,8 @@ def start_proxy(upstream: str, arm: str, port: int, log_dir: Path,
                 query_projection: str | None = None, witness_tokenizer: str = "",
                 python_bin: str | None = None, recovery_control: str = "",
                 upstream_timeout: int = 600, max_completion_tokens: int = 0,
-                max_history_sessions: int = 1, parity_debug: bool = False):
+                max_history_sessions: int = 1, parity_debug: bool = False,
+                bcro_artifact: str = "", bcro_racer_arm: str = ""):
     # A health probe alone cannot prove that *our* child owns the port: when a
     # stale/concurrent proxy was already listening, the new child failed bind
     # while run.py accepted the old proxy's /health and sent an entire harness
@@ -83,6 +84,8 @@ def start_proxy(upstream: str, arm: str, port: int, log_dir: Path,
         "--max-completion-tokens", str(max_completion_tokens),
         "--max-history-sessions", str(max_history_sessions),
     ]
+    if bcro_artifact:
+        command += ["--bcro-artifact", bcro_artifact, "--bcro-racer-arm", bcro_racer_arm]
     if record_reference:
         command += ["--record-reference", record_reference]
     if reference:
@@ -150,6 +153,8 @@ def add_core_arguments(parser: argparse.ArgumentParser) -> None:
     string, so those cannot live in an adapter's add_arguments)."""
     parser.add_argument("--benchmark", required=True, choices=list(ADAPTERS))
     parser.add_argument("--arm", required=True)
+    parser.add_argument("--bcro-artifact", default="", help="Frozen BCRO artifact for dynamic Full versus one Racer backend")
+    parser.add_argument("--bcro-racer-arm", default="", help="Registered Racer arm used when BCRO selects compression")
     parser.add_argument("--recovery-control", default="",
                         help="JSON control for one optional pre-return generation retry (append/replace/retry_full)")
     parser.add_argument("--upstream", required=True,
@@ -313,12 +318,13 @@ def main(argv=None):
         witness_tokenizer=str(args.tokenizer or args.checkpoint or "")
         if (get_arm(args.arm).gold_recovery or args.recovery_control
             or get_arm(args.arm).text_policy == "recent_trunc_r25"
-            or is_dynamic_arm(args.arm)) else "",
+            or is_dynamic_arm(args.arm) or args.bcro_artifact) else "",
         python_bin=args.proxy_python, recovery_control=args.recovery_control,
         upstream_timeout=args.upstream_timeout,
         max_completion_tokens=args.max_completion_tokens,
         max_history_sessions=max(1, int(args.num_workers)),
-        parity_debug=bool(args.parity_debug))
+        parity_debug=bool(args.parity_debug),
+        bcro_artifact=args.bcro_artifact, bcro_racer_arm=args.bcro_racer_arm)
     try:
         # every adapter owns its own "/v1" (adapters/base.py:v1) and its own
         # cwd; run.py hands over the bare proxy URL and nothing else

@@ -90,7 +90,8 @@ from . import repair_policy, textarms
 from .arms import Arm, get_arm, history_kv_spec, kv_reuse_spec
 from .backends import BackendError, get_backend
 from .gp_sjcs import GPSJCSScheduler, is_dynamic_arm
-from .racer import FrozenT02Racer, RacerError, semantic_units
+from .bcro import BCROScheduler
+from .racer import FrozenT02Racer, RacerError, rank_history_units, semantic_units
 from .request_recovery import (
     apply_history_recovery_to_arm, apply_recovery_plan_to_arm,
     plan_request_recovery, split_recovery_control,
@@ -104,6 +105,9 @@ WITNESS_TOKENIZER = None
 WITNESS_TOKENIZER_PATH = ""
 RACER_CONTROLLER: Optional[FrozenT02Racer] = None
 GP_SCHEDULER: Optional[GPSJCSScheduler] = None
+BCRO_SCHEDULER: Optional[BCROScheduler] = None
+BCRO_RACER_ARM: Optional[Arm] = None
+BCRO_RACER_ARM_NAME = ""
 
 
 def _portable_tokenizer():
@@ -468,8 +472,11 @@ def _turn_docs(indexed_messages: List[Tuple[int, Dict[str, Any]]]) -> List[Dict[
         sources = []
 
     for index, message in indexed_messages:
-        role = message.get("role", "user")
-        content = str(message.get("content") or "").strip()
+        normalized = _normalize_history_message(message)
+        if normalized is None:
+            continue
+        role = normalized.get("role", "user")
+        content = str(normalized.get("content") or "").strip()
         if not content and role != "assistant":
             continue
         if role == "user":
@@ -1378,6 +1385,13 @@ def retry_requested_recovery(control, messages, messages_out, counts, arm,
                                else "full_history_prefill"))})
     if getattr(arm, "history_kv", None):
         cost = retry_normalized.get("cost") or {}
+        if ((arm.history_kv or {}).get("backend") == "physical_eviction"
+                and (arm.history_kv or {}).get("state_preserving_recovery")
+                and cost.get("history_kv_recovery_state_preserved") is not True):
+            raise RuntimeError(
+                "PERSISTENT_HISTORY_RECOVERY_NOT_ACKNOWLEDGED: "
+                "server did not prove state-preserving raw-union recovery"
+            )
         selection_meta = cost.get("history_kv_selection") or {}
         for key in ("recovery_semantics", "dense_alignment_extra_tokens_per_head_mean",
                     "dense_alignment_extra_tokens_per_head_max", "target_restored_tokens_per_head_mean",
@@ -1611,7 +1625,16 @@ class ProxyHandler(BaseHTTPRequestHandler):
         original_payload = payload
         active_arm = ARM
         try:
-            if GP_SCHEDULER is not None:
+            bcro_decision = None
+            if BCRO_SCHEDULER is not None:
+                bcro_decision = BCRO_SCHEDULER.route(
+                    payload, _portable_tokenizer(), racer_arm=BCRO_RACER_ARM_NAME)
+                active_arm = (
+                    BCRO_RACER_ARM if bcro_decision["compress"]
+                    else ARM
+                )
+                gp_decision = None
+            elif GP_SCHEDULER is not None:
                 gp_decision = GP_SCHEDULER.route(payload, _portable_tokenizer())
                 active_arm = replace(ARM, history_kv=gp_decision.pop("history_kv"))
             else:
@@ -1620,6 +1643,9 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 payload, text_stats = _apply_text_arm(payload, active_arm, conv)
                 messages = payload["messages"]
             messages_out, counts = _assemble(messages, active_arm)
+            if bcro_decision is not None:
+                counts["bcro"] = bcro_decision
+                counts["selected_runtime_arm"] = active_arm.name
             if gp_decision is not None:
                 counts["gp_sjcs"] = gp_decision
             if text_stats is not None:
@@ -1809,7 +1835,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
             return
         total_sec = time.perf_counter() - start
 
-        if getattr(ARM, "racer", False):
+        if getattr(active_arm, "racer", False):
             if RACER_CONTROLLER is None:
                 raise RuntimeError("Racer controller is not initialized")
             cost = normalized.get("cost") or {}
@@ -1827,35 +1853,46 @@ class ProxyHandler(BaseHTTPRequestHandler):
                                   error=str(error), fingerprint=fingerprint, conv=conv, turn=turn)
                 self._send_json(502, {"error": f"Racer feature bridge failed: {error}"})
                 return
-            units = semantic_units(messages)
+            history_docs = (history_ctx or {}).get("history_docs") or []
+            history_sources = (history_ctx or {}).get("history_doc_source_indices") or []
+            ranked_units = rank_history_units(
+                history_docs, history_sources, messages,
+                {"content": normalized.get("content"),
+                 "tool_calls": normalized.get("tool_calls") or []},
+            ) if history_docs else []
             racer_meta.update({
                 "racer_enabled": True,
                 "prompt_last_hidden_available": bool(hidden),
                 "draft_logprob_count": len(logprobs),
                 "draft_mean_nll": -sum(float(x) for x in logprobs) / len(logprobs),
                 "is_stop": is_stop, "parse_ok": parse_ok,
-                "candidate_count": len(units),
-                "selected_unit_id": units[0]["unit_id"] if units and racer_meta["triggered"] else None,
-                "selected_unit_tokens": units[0].get("original_token_span") if units and racer_meta["triggered"] else None,
+                "candidate_count": len(history_docs),
+                "ranked_candidate_count": len(ranked_units),
+                "selected_unit_id": ranked_units[0]["unit_id"] if ranked_units and racer_meta["triggered"] else None,
+                "selected_unit_tokens": ranked_units[0].get("source_indices") if ranked_units and racer_meta["triggered"] else None,
+                "selected_unit_score": ranked_units[0].get("score") if ranked_units and racer_meta["triggered"] else None,
                 "draft_action_hash": _digest([action_canonical({"content": normalized.get("content"), "tool_calls": normalized.get("tool_calls")})]),
                 "final_action_hash": _digest([action_canonical({"content": normalized.get("content"), "tool_calls": normalized.get("tool_calls")})]),
                 "regeneration_count": 0,
                 "risk_gt_0_5_count": int(bool(racer_meta["triggered"])),
-                "b0_admitted_count": int(bool(units) and bool(racer_meta["triggered"])),
+                "b0_admitted_count": int(bool(ranked_units) and bool(racer_meta["triggered"])),
+                "no_candidate_count": int(bool(racer_meta["triggered"]) and not ranked_units),
                 "recovery_trigger_count": int(bool(racer_meta["triggered"])),
                 "recovery_success_count": 0,
                 "model_calls_per_step": 1,
                 "recovery_time": 0.0,
             })
             counts["racer"] = racer_meta
-            if racer_meta["triggered"]:
-                # R1 top-1; request_recovery applies the backend-specific
+            if racer_meta["triggered"] and ranked_units:
+                # R1 query-aware top-1; request_recovery applies the backend-specific
                 # materialization and returns only the regenerated response.
-                op = "append" if ARM.compress_history else "replace"
+                op = "append" if active_arm.compress_history else "replace"
                 control = {"operation": op, "triggered": True,
-                           "selector": "index", "target_index": 0, "window": 1}
+                           "selector": "index",
+                           "target_index": ranked_units[0]["doc_index"],
+                           "window": 1}
                 data, normalized, recovery_plan = retry_requested_recovery(
-                    control, messages, messages_out, counts, ARM,
+                    control, messages, messages_out, counts, active_arm,
                     payload.get("tools"), data, normalized, call_upstream,
                     history_ctx=history_ctx)
                 final_hash = _digest([action_canonical({"content": normalized.get("content"), "tool_calls": normalized.get("tool_calls")})])
@@ -1864,10 +1901,16 @@ class ProxyHandler(BaseHTTPRequestHandler):
                     "recovery_success_count": 1,
                     "model_calls_per_step": 2,
                     "recovery_time": float((counts.get("request_recovery") or {}).get("retry_sec") or 0),
-                    "recovery_materialization": "rebuild" if getattr(ARM, "history_kv", None) else "native_append",
+                    "recovery_materialization": "rebuild" if getattr(active_arm, "history_kv", None) else "native_append",
                     "restored_raw_tokens": (counts.get("request_recovery") or {}).get("restored_raw_kv_tokens") or (counts.get("request_recovery") or {}).get("recovered_segment_size"),
                     "final_action_hash": final_hash,
                     "action_changed": final_hash != counts["racer"].get("draft_action_hash"),
+                })
+            elif racer_meta["triggered"]:
+                counts["racer"].update({
+                    "recovery_count": 0, "regeneration_count": 0,
+                    "recovery_materialization": None, "action_changed": False,
+                    "recovery_rejected_reason": "no_query_aware_candidate",
                 })
             else:
                 counts["racer"].update({"recovery_count": 0, "regeneration_count": 0,
@@ -2061,6 +2104,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
             "ts": time.time(),
             "backend": BACKEND.name if BACKEND else None,
             "arm": ARM.name if ARM else None,
+            "selected_runtime_arm": counts.get("selected_runtime_arm"),
             "status": status,
             "error_kind": None,
             "fp": fingerprint,
@@ -2098,7 +2142,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
                     ("doc_packing", "n_docs", "dropped_docs", "repair_frame",
                      "outgoing_messages_sha256", "outgoing_tools_sha256",
                      "outgoing_prompt_contract_sha256",
-                     "history_kv", "kv_reuse", "gold_recovery", "request_recovery", "racer",
+                     "history_kv", "kv_reuse", "gold_recovery", "request_recovery", "racer", "bcro",
                      "history_tensor_accounting", "gp_sjcs")
                     if k in counts})
         if isinstance(counts.get("gp_sjcs"), dict):
@@ -2136,6 +2180,7 @@ def main(argv=None):
     global WITNESS_TOKENIZER_PATH
     global DEFAULT_RECOVERY_CONTROL, PARITY_DEBUG
     global UPSTREAM_TIMEOUT, MAX_COMPLETION_TOKENS
+    global RACER_CONTROLLER, GP_SCHEDULER, BCRO_SCHEDULER, BCRO_RACER_ARM, BCRO_RACER_ARM_NAME
     textarms.reset_state()  # fresh caches/state per proxy process
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--witness-tokenizer", default="")
@@ -2145,6 +2190,8 @@ def main(argv=None):
                         help="backend base URL, e.g. http://127.0.0.1:34000")
     parser.add_argument("--backend", default="sglang", choices=["sglang"])
     parser.add_argument("--arm", required=True)
+    parser.add_argument("--bcro-artifact", default="", help="Frozen BCRO artifact for Full versus one selected Racer arm")
+    parser.add_argument("--bcro-racer-arm", default="", help="Registered Racer arm used when BCRO selects compression")
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--request-log", default="")
     parser.add_argument("--upstream-timeout", type=int, default=600,
@@ -2188,8 +2235,24 @@ def main(argv=None):
     MAX_COMPLETION_TOKENS = int(args.max_completion_tokens)
     STATE.max_history_sessions = int(args.max_history_sessions)
     ARM = get_arm(args.arm)
-    global RACER_CONTROLLER, GP_SCHEDULER
-    RACER_CONTROLLER = FrozenT02Racer() if ARM.racer else None
+    if args.bcro_artifact:
+        if args.arm != "full":
+            raise SystemExit("BCRO backend routing requires --arm full as the base arm")
+        if not args.bcro_racer_arm:
+            raise SystemExit("--bcro-racer-arm is required with --bcro-artifact")
+        candidate = get_arm(args.bcro_racer_arm)
+        if not candidate.racer:
+            raise SystemExit("BCRO racer arm must have racer=true")
+        if not (candidate.compress_history or candidate.history_kv):
+            raise SystemExit("BCRO racer arm must provide a real compression backend")
+        BCRO_SCHEDULER = BCROScheduler.from_path(args.bcro_artifact)
+        BCRO_RACER_ARM = candidate
+        BCRO_RACER_ARM_NAME = candidate.name
+    else:
+        BCRO_SCHEDULER = None
+        BCRO_RACER_ARM = None
+        BCRO_RACER_ARM_NAME = ""
+    RACER_CONTROLLER = FrozenT02Racer() if (ARM.racer or BCRO_RACER_ARM is not None) else None
     UPSTREAM = args.upstream.rstrip("/")
     REQUEST_LOG_PATH = args.request_log
     BACKEND = get_backend(args.backend, _post_json)
@@ -2215,7 +2278,7 @@ def main(argv=None):
         print(f"loaded reference: {len(STATE.recover.reference)} states "
               f"from {args.reference}", flush=True)
     server = ThreadingHTTPServer((args.host, args.port), ProxyHandler)
-    print(f"proxy backend={BACKEND.name} arm={ARM.name} doc_packing={DOC_PACKING} "
+    print(f"proxy backend={BACKEND.name} arm={ARM.name} bcro_racer={BCRO_RACER_ARM_NAME or 'none'} doc_packing={DOC_PACKING} "
           f"max_doc_length={MAX_DOC_LENGTH} max_doc_num={MAX_DOC_NUM} "
           f"upstream_timeout={UPSTREAM_TIMEOUT} "
           f"max_completion_tokens={MAX_COMPLETION_TOKENS or 'harness'} listening on "

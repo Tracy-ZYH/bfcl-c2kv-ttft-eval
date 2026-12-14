@@ -118,8 +118,15 @@
       "persistent_session": true
     }
   },
-  "blocked_arms": {
+  "selected_arms": [
+    "streamingllm_r25_racer",
+    "h2o_r25_racer"
+  ],
+  "all_blocked_arms": {
     "commitkv_racer": "CommitKV Only is wired, but the transactional persistent raw-KV union primitive is not yet invoked by the serving scheduler. The arm remains unregistered and fail-closed.",
+    "physical_backend_racer_recovery": "The old repair_extract/non-persistent fallback is forbidden. Persistent union primitives and CPU contracts exist, but scheduler materialization is not yet wired or GPU-verified."
+  },
+  "blocked_arms": {
     "physical_backend_racer_recovery": "The old repair_extract/non-persistent fallback is forbidden. Persistent union primitives and CPU contracts exist, but scheduler materialization is not yet wired or GPU-verified."
   }
 }

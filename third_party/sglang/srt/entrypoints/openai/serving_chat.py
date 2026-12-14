@@ -1327,7 +1327,60 @@ class OpenAIServingChat(OpenAIServingBase):
                 "Resolved physical history range is empty/outside the server prompt: "
                 f"start={history_start}, end={history_end}, prompt={len(prompt_ids)}"
             )
+
         span_tokens = history_end - history_start
+
+        # Recovery carries message boundaries only. Resolve them in this same
+        # server tokenizer/chat-template frame; never trust proxy token ids.
+        recovery_start_count = config.get("recovery_start_message_count")
+        recovery_end_count = config.get("recovery_end_message_count")
+        if recovery_start_count is not None or recovery_end_count is not None:
+            try:
+                recovery_start_count = int(recovery_start_count)
+                recovery_end_count = int(recovery_end_count)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Invalid recovery message boundaries") from exc
+            if not (0 <= recovery_start_count < recovery_end_count <= count):
+                raise ValueError(
+                    "Invalid recovery message boundaries: "
+                    f"start={recovery_start_count}, end={recovery_end_count}, "
+                    f"completed={count}"
+                )
+            recovery_start_ids = self._c2kv_chat_template_input_ids(
+                request, list(request.messages[:recovery_start_count]), tools
+            )
+            recovery_end_ids = self._c2kv_chat_template_input_ids(
+                request, list(request.messages[:recovery_end_count]), tools
+            )
+            if (completed_ids[:len(recovery_start_ids)] != recovery_start_ids
+                    or completed_ids[:len(recovery_end_ids)] != recovery_end_ids):
+                raise ValueError(
+                    "Recovery message prefixes are not strict prefixes of the "
+                    "server-rendered completed history; refusing recovery range."
+                )
+            recovery_abs_start = prefix_start + len(recovery_start_ids)
+            recovery_abs_end = prefix_start + len(recovery_end_ids)
+            recovery_rel_start = recovery_abs_start - history_start
+            recovery_rel_end = recovery_abs_end - history_start
+            if not (0 <= recovery_rel_start < recovery_rel_end <= span_tokens):
+                raise ValueError(
+                    "Resolved recovery range is outside the completed history: "
+                    f"relative=({recovery_rel_start},{recovery_rel_end}), "
+                    f"history_tokens={span_tokens}"
+                )
+            recovery_indices = list(range(recovery_rel_start, recovery_rel_end))
+            config.update({
+                "recovery_abs_start": recovery_abs_start,
+                "recovery_abs_end": recovery_abs_end,
+                "history_kv_recovery_relative_indices": recovery_indices,
+                "recovery_range_tokenized": True,
+            })
+            hint.update({
+                "recovery_relative_start": recovery_rel_start,
+                "recovery_relative_end": recovery_rel_end,
+                "recovery_target_token_count": len(recovery_indices),
+                "recovery_range_tokenized": True,
+            })
         if not compress_history:
             target_tokens = span_tokens
             target_source = "uncompressed_scope_accounting"

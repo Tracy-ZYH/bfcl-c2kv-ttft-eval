@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: bfcl_eval
-Version: 0.0.0.dev0
+Version: 0.0.0.dev54+g9b1daba0a.d20261208
 Summary: Berkeley Function Calling Leaderboard (BFCL)
 Author-email: Huanzhi Mao <huanzhimao@eecs.berkeley.edu>, Shishir Patil <shishirpatil@eecs.berkeley.edu>, Sky Computing Lab <sky@cs.berkeley.edu>
 License: Apache 2.0
@@ -47,6 +47,8 @@ Provides-Extra: wandb
 Requires-Dist: wandb==0.18.5; extra == "wandb"
 
 # Berkeley Function Calling Leaderboard (BFCL)
+
+For the September RACER BFCL experiments and the November A100 supplement, see the [BFCL reproduction guide](docs/racer-paper-b256.md).
 
 ## Table of Contents
 

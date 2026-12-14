@@ -61,6 +61,7 @@ def summarize_run(path: Path, method: str, length: str):
     route_total = sum(float(row.get("route_ms") or 0.0) for row in gateway)
     server = [row.get("server_ttft_ms") for row in proxy_rows]
     prefill = [row.get("prefill_path_ms") for row in proxy_rows]
+    native = [row.get("native_ttft_ms") for row in proxy_rows]
     assemble = [
         float(row.get("assemble_sec") or 0.0) * 1000.0 for row in proxy_rows
     ]
@@ -109,8 +110,17 @@ def summarize_run(path: Path, method: str, length: str):
         "request_errors": sum(row.get("status") != "ok" for row in all_proxy_rows),
         "draft_prefill_path": stats(prefill),
         "draft_server_ttft": stats(server),
+        "draft_native_ttft": stats(native),
         "system_draft_ttft": stats(system),
         "final_action_ready": stats(final_ready),
+        "timing_coverage": {
+            "prefill_path": sum(value is not None for value in prefill),
+            "server_ttft": sum(value is not None for value in server),
+            "native_ttft": sum(value is not None for value in native),
+            "system_draft": len(system),
+            "final_action_ready": len(final_ready),
+            "request_rows": len(proxy_rows),
+        },
         "history_original_tokens": originals,
         "history_gist_tokens": gists,
         "measured_history_compression": originals / gists if gists else 1.0,
@@ -172,8 +182,14 @@ def main(argv=None):
             "server_ttft_mean_ms": row["draft_server_ttft"]["mean_ms"],
             "server_ttft_p50_ms": row["draft_server_ttft"]["p50_ms"],
             "server_ttft_p95_ms": row["draft_server_ttft"]["p95_ms"],
+            "native_ttft_mean_ms": row["draft_native_ttft"]["mean_ms"],
+            "native_ttft_p50_ms": row["draft_native_ttft"]["p50_ms"],
+            "native_ttft_p95_ms": row["draft_native_ttft"]["p95_ms"],
             "system_ttft_mean_ms": row["system_draft_ttft"]["mean_ms"],
             "final_ready_mean_ms": row["final_action_ready"]["mean_ms"],
+            "prefill_timing_count": row["timing_coverage"]["prefill_path"],
+            "server_timing_count": row["timing_coverage"]["server_ttft"],
+            "native_timing_count": row["timing_coverage"]["native_ttft"],
             "history_compression": row["measured_history_compression"],
             "server_ttft_reduction_vs_full": row["server_ttft_reduction_vs_full"],
             "accuracy_delta_vs_full": row["official_accuracy_delta_vs_full"],

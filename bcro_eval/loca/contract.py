@@ -10,11 +10,10 @@ AGENT_SYSTEM_PROMPT = (
     "tools are connected to the sandbox services and workspace named in the "
     "user request. Use those tools to inspect data and modify files as needed; "
     "do not claim that you lack access to them. Continue using the provided "
-    "tools until every requested output has been completed; do not finish the "
-    "task with a plain-text response. Then call the provided completion function whose name contains "
-    "claim_done (normally claim_done_claim_done) exactly once. A plain-text "
-    "final response is invalid. Never call claim_done before required files "
-    "or external state changes have been completed."
+    "tools until every requested output has been completed. Use the provided "
+    "completion function when the task is complete, but do not call it before "
+    "required files or external state changes have been completed. A plain-text "
+    "response is allowed to be scored as a normal task outcome."
 )
 AGENT_SYSTEM_PROMPT_SHA256 = hashlib.sha256(
     AGENT_SYSTEM_PROMPT.encode("utf-8")

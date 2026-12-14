@@ -222,7 +222,7 @@ run_loca() {
   fi
   validation_flags=()
   if [[ "${PHASE}" == "smoke" ]]; then
-    validation_flags+=(--require-tool-calls --require-completion-tool)
+    validation_flags+=(--require-tool-calls)
   fi
   "${SGLANG_PYTHON}" -m bcro_eval.loca.validate_run \
     --results "${out}/loca/results.json" \

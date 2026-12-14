@@ -94,6 +94,8 @@ def parser():
                         help='Explicit optional generation-feature capture configuration.')
     result.add_argument('--bcrs-artifact', type=Path,
                         help='Frozen BCRS artifact; enables binary Full/Racer delegation.')
+    result.add_argument('--bcrs-racer-arm', default='c2kv_racer',
+                        help='Registered Racer arm selected by the scheduler.')
     result.add_argument(
         '--bcrs-mode',
         choices=('fixed20k_racer', 'bcrs_racer', 'bcro_racer', 'dual_gp_racer'))
@@ -502,10 +504,12 @@ def _serve(args):
                 readonly_repeat_no_tools_max_tokens=(
                     args.bcro_readonly_repeat_no_tools_max_tokens),
                 post_tweet_literal_guard=args.bcro_post_tweet_literal_guard,
-                cancel_booking_full_diversion=args.bcro_cancel_booking_full_diversion)
+                cancel_booking_full_diversion=args.bcro_cancel_booking_full_diversion,
+                racer_arm=args.bcrs_racer_arm)
             manifest['bcrs'] = {
                 'artifact': str(args.bcrs_artifact.resolve()),
                 'mode': args.bcrs_mode,
+                'racer_arm': args.bcrs_racer_arm,
                 'full_eval_capacity': str(args.bcrs_full_eval_capacity.resolve()),
                 'delegate_routes': ['full_original', args.view_mode],
                 'exact_identifier_guard': args.bcro_exact_identifier_guard,

@@ -246,12 +246,14 @@ class BCRSDecisionRunner:
                  readonly_repeat_previous_turn=False,
                  post_tweet_literal_guard=False,
                  cancel_booking_full_diversion=False,
-                 readonly_repeat_no_tools_max_tokens=None):
+                 readonly_repeat_no_tools_max_tokens=None,
+                 racer_arm="c2kv_racer"):
         self.scheduler = scheduler
         self.tokenizer = tokenizer
         self.generator = generator
         self.max_generation_calls = max_generation_calls
         self.generation_calls = 0
+        self.racer_arm = str(racer_arm or "c2kv_racer")
         self.guard_config = {
             "exact_identifier": bool(exact_identifier_guard),
             "readonly_repeat": bool(readonly_repeat_guard),
@@ -281,7 +283,7 @@ class BCRSDecisionRunner:
             journal=journal,
         )
         self.runners = {
-            "c2kv_racer": EventNativeDecisionRunner(
+            self.racer_arm: EventNativeDecisionRunner(
                 racer_controller, **common, legal_cache_prewarm=True,
                 require_draft_cache_hit=True,
                 pre_recovery_guard=pre_recovery_guard),
@@ -302,9 +304,9 @@ class BCRSDecisionRunner:
         record = runner.run(payload)
         self.generation_calls = runner.generation_calls
         diversion = record.get("pre_recovery_diversion") or {}
-        if selected == "c2kv_racer" and diversion.get("triggered"):
+        if selected == self.racer_arm and diversion.get("triggered"):
             record = self._apply_cancel_booking_full_diversion(payload, record)
-        elif selected == "c2kv_racer" and any(
+        elif selected == self.racer_arm and any(
             self.guard_config[name]
             for name in ("exact_identifier", "readonly_repeat", "post_tweet_literal")
         ):

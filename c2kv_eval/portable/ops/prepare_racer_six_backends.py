@@ -33,6 +33,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--allow-known-blockers", action="store_true")
     parser.add_argument("--profile", choices=("portable", "paper-b256", "rebuttal-a100"), default="portable")
+    parser.add_argument("--arms", default=None, help="comma-separated selected arms")
+    parser.add_argument("--output-dir", type=Path, default=OUT)
     args = parser.parse_args()
     if args.profile == "rebuttal-a100":
         from c2kv_eval.paper_b256.rebuttal import references, summary
@@ -55,13 +57,23 @@ def main() -> None:
     # category. This is fixed before any model result is observed.
     smoke_indices = [0, 22, 44, 66, 88, 111, 133, 155, 177, 199]
     smoke_ids = [ids[index] for index in smoke_indices]
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "task_ids.200.txt").write_text("\n".join(ids) + "\n", encoding="utf-8")
-    (OUT / "task_ids.smoke10.txt").write_text(
+    output_dir = args.output_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "task_ids.200.txt").write_text("\n".join(ids) + "\n", encoding="utf-8")
+    (output_dir / "task_ids.smoke10.txt").write_text(
         "\n".join(smoke_ids) + "\n", encoding="utf-8")
 
     from c2kv_eval.portable.arms import ARMS, get_arm
     supported = config["supported_smoke_arms"]
+    selected_arms = None
+    if args.arms is not None:
+        selected_arms = [item.strip() for item in args.arms.split(",")]
+        if not all(selected_arms) or len(set(selected_arms)) != len(selected_arms):
+            raise SystemExit("selected arms must be non-empty and unique")
+        unknown = [item for item in selected_arms if item not in ARMS]
+        if unknown:
+            raise SystemExit(f"unknown selected arms: {unknown}")
+        supported = selected_arms
     missing = [name for name in supported if name not in ARMS]
     if missing:
         raise SystemExit(f"missing registered arms: {missing}")
@@ -75,6 +87,8 @@ def main() -> None:
             "history_method": history.get("method"),
             "history_retention_ratio": history.get("retention_ratio"),
             "persistent_session": history.get("persistent_session"),
+            "history_backend": history.get("backend"),
+            "state_preserving_recovery": history.get("state_preserving_recovery"),
         }
     detector = ROOT / config["detector_artifact"]
     if not detector.is_file():
@@ -89,9 +103,22 @@ def main() -> None:
         'config["backend"] = "repair_extract"' in recovery_source
         and 'config["persistent_session"] = False' in recovery_source
     )
-    blocked = dict(config["blocked_arms"])
+    all_blocked = dict(config["blocked_arms"])
+    physical_racer_arms = {
+        name for name, audit in arm_audit.items()
+        if audit["racer"] and audit["history_backend"] == "physical_eviction"
+    }
+    selected_blocked = {}
+    if selected_arms is None:
+        selected_blocked = all_blocked
+    else:
+        if "commitkv_racer" in selected_arms and "commitkv_racer" in all_blocked:
+            selected_blocked["commitkv_racer"] = all_blocked["commitkv_racer"]
+        if physical_racer_arms.intersection(selected_arms):
+            if "physical_backend_racer_recovery" in all_blocked:
+                selected_blocked["physical_backend_racer_recovery"] = all_blocked["physical_backend_racer_recovery"]
     report = {
-        "status": "prepared_with_known_blockers" if blocked else "ready",
+        "status": "prepared_with_known_blockers" if selected_blocked else "ready",
         "category": config["category"],
         "task_count": len(ids),
         "smoke_ids": smoke_ids,
@@ -118,15 +145,17 @@ def main() -> None:
             "commitkv": "paper tensor core, persistent serving lifecycle, and CommitKV Only portable bridge present"
         },
         "arms": arm_audit,
-        "blocked_arms": blocked,
+        "selected_arms": selected_arms,
+        "all_blocked_arms": all_blocked,
+        "blocked_arms": selected_blocked,
     }
-    (OUT / "audit.json").write_text(
+    (output_dir / "audit.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    if blocked and not args.allow_known_blockers:
+    if selected_blocked and not args.allow_known_blockers:
         raise SystemExit(
-            "known blockers remain; rerun with --allow-known-blockers only for "
-            "the supported 5-backend implementation smoke"
+            "selected arms have known blockers; rerun with --allow-known-blockers "
+            "only for diagnostic implementation smoke; formal recovery remains fail-closed"
         )
 
 

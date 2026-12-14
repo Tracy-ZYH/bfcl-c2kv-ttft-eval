@@ -78,6 +78,7 @@ def _truncated_retry_payload(
         "loca_request_phase": "generation_retry",
         "loca_generation_retry": True,
         "loca_generation_retry_reason": reason,
+        "loca_completion_retry_reason": reason,
     })
     retry["c2kv_eval_context"] = context
     for key in ("max_completion_tokens", "max_tokens"):
@@ -268,17 +269,6 @@ def _loca_assemble(messages: list[dict[str, Any]], arm, timeout: int = 600):
         # A no-history Racer draft must be byte-for-byte the Full draft path.
         return _ORIGINAL_ASSEMBLE(messages, arm, timeout)
     error_reason = _loca_history_error_reason(messages)
-    if error_reason:
-        # Preserve the exact observable tool/error trajectory. Compressing
-        # after an execution error can hide the failed path and cause the
-        # agent to repeat it; this fallback is LOCA-only and fail-closed.
-        out, counts = _ORIGINAL_ASSEMBLE(
-            messages, portable.FULL_ASSEMBLY, timeout
-        )
-        counts["loca_compression_fallback"] = "full_raw_after_tool_error"
-        counts["loca_compression_fallback_reason"] = error_reason
-        counts["loca_compression_fallback_preserves_history"] = True
-        return out, counts
     staged = [dict(message) for message in messages]
     protected_index = next(
         (index for index, message in enumerate(staged)
@@ -302,6 +292,14 @@ def _loca_assemble(messages: list[dict[str, Any]], arm, timeout: int = 600):
     counts["system_raw"] = max(0, int(counts.get("system_raw") or 0) - 1)
     out, counts = _apply_semantic_budget(out, counts)
     counts["loca_environment_raw"] = 1
+    if error_reason:
+        # The latest tool observation is already part of ``current`` and is
+        # therefore sent raw by the normal LOCA split. Keep the diagnostic
+        # reason for audit, but do not disable compression for older complete
+        # interaction units.
+        counts["loca_tool_error_observation_raw"] = True
+        counts["loca_tool_error_reason"] = error_reason
+        counts["loca_compression_fallback"] = None
     return out, counts
 
 
@@ -340,35 +338,14 @@ def _deterministic_post_json(path, payload, timeout, *args, **kwargs):
             ).lower()
             for call in calls if isinstance(call, Mapping)
         )
-        context = staged.get("c2kv_eval_context") or {}
-        if (
-            has_claim
-            and not context.get("loca_incomplete_claim_retry")
-            and not _has_state_change_tool_call(staged.get("messages") or [])
-        ):
-            response = _ORIGINAL_POST_JSON(
-                path, _incomplete_claim_retry_payload(staged),
-                timeout, *args, **kwargs
-            )
+        # A premature claim is an official task outcome, not a transport
+        # failure. Do not add proxy-authored continuation calls.
     truncated_reason = _truncated_without_completion_reason(response)
     if truncated_reason and not initial_decision:
         return _ORIGINAL_POST_JSON(
             path, _truncated_retry_payload(staged, truncated_reason),
             timeout, *args, **kwargs
         )
-    terminal_reason = _terminal_without_tool_reason(response)
-    if (
-        completion_tool
-        and not initial_decision
-        and terminal_reason
-    ):
-        # Convert a terminal no-tool reply into the explicit completion action
-        # required by LOCA. The retry is model-authored and receives no task
-        # answer, checker state, or synthetic tool arguments.
-        retry = _completion_retry_payload(
-            staged, completion_tool, terminal_reason
-        )
-        return _ORIGINAL_POST_JSON(path, retry, timeout, *args, **kwargs)
     return response
 
 
